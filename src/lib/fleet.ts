@@ -195,3 +195,46 @@ export function vehicleTitle(v: FleetVehicle): string {
   const parts = [v.nickname || v.make, v.model, v.year ? String(v.year) : null].filter(Boolean);
   return parts.join(" · ") || v.plate_number;
 }
+
+/* ---------- Settings & notification recipients ---------- */
+
+export interface FleetRecipient {
+  id: string;
+  name: string;
+  phone: string;
+  active: boolean;
+  notify_deadlines: boolean;
+  notify_out_of_service: boolean;
+  notes: string | null;
+}
+
+export interface FleetSettingRow {
+  key: string;
+  value: string;
+  description: string | null;
+}
+
+export function getSettings(sessionToken: string): Promise<{ settings: FleetSettingRow[]; recipients: FleetRecipient[] }> {
+  return call(sessionToken, "settings_get");
+}
+
+export function setSetting(sessionToken: string, key: string, value: string): Promise<unknown> {
+  return postAction(ENDPOINTS.fleet, sessionToken, "settings_set", { key, value });
+}
+
+export function upsertRecipient(
+  sessionToken: string,
+  input: Partial<FleetRecipient> & { name: string; phone: string },
+): Promise<FleetRecipient> {
+  return call(sessionToken, "recipient_upsert", input);
+}
+
+export function deleteRecipient(sessionToken: string, id: string): Promise<unknown> {
+  return postAction(ENDPOINTS.fleet, sessionToken, "recipient_delete", { id });
+}
+
+/** 972544480122 → 054-448-0122 for display. */
+export function formatPhone(p: string): string {
+  const local = p.startsWith("972") ? "0" + p.slice(3) : p;
+  return local.length === 10 ? `${local.slice(0, 3)}-${local.slice(3, 6)}-${local.slice(6)}` : local;
+}

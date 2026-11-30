@@ -5,6 +5,7 @@ import { ApiError } from "../lib/api";
 import { myPermissions } from "../lib/permissions";
 import Modal from "../components/Modal";
 import TopBar from "../components/TopBar";
+import FleetSettingsModal from "./FleetSettingsModal";
 import {
   DEADLINE_LABEL,
   KIND_LABEL,
@@ -82,6 +83,8 @@ export default function Fleet() {
   const isAdmin = session?.role === "admin";
 
   const [canManage, setCanManage] = useState(isAdmin);
+  const [canSettings, setCanSettings] = useState(isAdmin);
+  const [settingsOpen, setSettingsOpen] = useState(false);
   const [data, setData] = useState<FleetOverview | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -94,8 +97,14 @@ export default function Fleet() {
   useEffect(() => {
     if (isAdmin || !sessionToken) return;
     myPermissions(sessionToken)
-      .then((keys) => setCanManage(keys.includes("fleet.manage")))
-      .catch(() => setCanManage(false));
+      .then((keys) => {
+        setCanManage(keys.includes("fleet.manage"));
+        setCanSettings(keys.includes("fleet.settings.manage"));
+      })
+      .catch(() => {
+        setCanManage(false);
+        setCanSettings(false);
+      });
   }, [isAdmin, sessionToken]);
 
   async function load() {
@@ -171,14 +180,23 @@ export default function Fleet() {
       <div className="broadcast-page">
         <div className="broadcast-header">
           <h1 className="page-title">ניהול רכבים</h1>
-          {canManage && (
+          {(canManage || canSettings) && (
             <div style={{ display: "flex", gap: "0.5rem", flexWrap: "wrap" }}>
+              {canSettings && (
+                <button type="button" className="btn btn-sm" style={{ width: "auto" }} onClick={() => setSettingsOpen(true)}>
+                  ⚙ הגדרות ותזכורות
+                </button>
+              )}
+              {canManage && (
+              <>
               <button type="button" className="btn btn-sm" style={{ width: "auto" }} disabled={syncing} onClick={handleSync}>
                 {syncing ? "מסנכרן..." : "⟳ עדכון ממשרד התחבורה"}
               </button>
               <button type="button" className="btn btn-sm" style={{ width: "auto" }} onClick={() => setAdding(true)}>
                 + רכב חדש
               </button>
+              </>
+              )}
             </div>
           )}
         </div>
@@ -329,6 +347,9 @@ export default function Fleet() {
           onClose={() => setOpenId(null)}
           onChanged={() => void load()}
         />
+      )}
+      {settingsOpen && (
+        <FleetSettingsModal sessionToken={sessionToken} onClose={() => setSettingsOpen(false)} onChanged={() => void load()} />
       )}
       {adding && (
         <AddVehicleModal
