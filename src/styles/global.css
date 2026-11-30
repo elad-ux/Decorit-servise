@@ -1577,3 +1577,103 @@ tbody tr.row-urgent:hover {
 .pack-cell {
   white-space: normal;
 }
+
+/* ---- Fleet module (ניהול רכבים) — traffic light ---- */
+.fleet-dot {
+  display: inline-block;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  vertical-align: middle;
+  box-shadow: inset 0 0 0 1px rgba(30, 27, 23, 0.12);
+}
+.fleet-dot-red { background: #c0392b; }
+.fleet-dot-orange { background: #e08a1e; }
+.fleet-dot-green { background: #5e9b4f; }
+.fleet-dot-unknown { background: var(--paper); box-shadow: inset 0 0 0 2px #e08a1e; }
+.fleet-dot-off { background: var(--taupe-300); }
+
+.fleet-table td { vertical-align: top; }
+.fleet-row-red { border-inline-start: 3px solid #c0392b; }
+.fleet-row-orange { border-inline-start: 3px solid #e08a1e; }
+.fleet-row-off { opacity: 0.78; }
+
+.fleet-title { font-weight: 700; color: var(--ink); }
+.fleet-deadline { display: flex; flex-direction: column; gap: 0.15rem; }
+.fleet-days { font-size: 0.75rem; color: var(--taupe-500); }
+
+.fleet-tag {
+  display: inline-block;
+  padding: 0.1rem 0.55rem;
+  border-radius: 999px;
+  font-size: 0.78rem;
+  font-weight: 700;
+  width: fit-content;
+}
+.fleet-tag-red { background: #f7e1de; color: #a12d20; }
+.fleet-tag-orange { background: #fbebd5; color: #9a5a0c; }
+.fleet-tag-green { background: var(--success-50); color: var(--success-500); }
+.fleet-tag-unknown { background: #fff7e8; color: #9a5a0c; border: 1px dashed #e08a1e; }
+.fleet-tag-off { background: var(--sand); color: var(--taupe-500); }
+
+.fleet-stat-red .stat-value { color: #c0392b; }
+.fleet-stat-orange .stat-value { color: #e08a1e; }
+.fleet-stat-unknown .stat-value { color: #9a5a0c; }
+.fleet-stat-green .stat-value { color: var(--success-500); }
+
+.fleet-notice {
+  background: var(--success-50);
+  color: var(--success-500);
+  border-radius: var(--radius-md);
+  padding: 0.7rem 1rem;
+  margin-bottom: 1rem;
+  font-size: 0.9rem;
+}
+
+.fleet-card-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+  gap: 0.75rem 1rem;
+  margin-bottom: 0.5rem;
+}
+
+.fleet-form,
+.fleet-return {
+  background: var(--cream);
+  border: 1px solid var(--linen);
+  border-radius: var(--radius-md);
+  padding: 1rem;
+  margin: 1rem 0;
+}
+
+.fleet-history {
+  margin: 0;
+  padding-inline-start: 1.2rem;
+  font-size: 0.85rem;
+  color: var(--taupe-500);
+}
+
+.fleet-cards { display: none; }
+.fleet-card {
+  display: block;
+  width: 100%;
+  text-align: start;
+  font: inherit;
+  color: inherit;
+  background: var(--paper);
+  border: 1px solid var(--linen);
+  border-radius: var(--radius-md);
+  padding: 0.75rem 0.9rem;
+  margin-bottom: 0.6rem;
+  cursor: pointer;
+}
+.fleet-card-head { display: flex; align-items: center; gap: 0.5rem; margin-bottom: 0.45rem; }
+.fleet-card-plate { margin-inline-start: auto; font-size: 0.85rem; color: var(--taupe-500); }
+.fleet-card-line { display: flex; gap: 0.6rem; align-items: flex-start; margin-top: 0.35rem; }
+.fleet-card-label { width: 3rem; flex-shrink: 0; font-size: 0.78rem; color: var(--taupe-500); padding-top: 0.1rem; }
+.fleet-card .fleet-deadline { flex-direction: row; flex-wrap: wrap; align-items: center; gap: 0.2rem 0.5rem; }
+
+@media (max-width: 720px) {
+  .fleet-cards { display: block; }
+  .fleet-table-wrap { display: none; }
+}
