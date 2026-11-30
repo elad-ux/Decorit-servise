@@ -58,6 +58,9 @@ export interface FleetVehicle {
   notes: string | null;
   deadlines: FleetDeadline[];
   registry_data?: Record<string, unknown> | null;
+  /** Only present on vehicle_get (the card); the list view gets has_charge_code instead. */
+  charge_code?: string | null;
+  has_charge_code?: boolean;
 }
 
 export interface FleetOverview {
@@ -114,6 +117,10 @@ export function updateVehicle(
 
 export function setVehicleStatus(sessionToken: string, id: string, status: VehicleStatus, reason?: string): Promise<FleetVehicle> {
   return call(sessionToken, "vehicle_set_status", { id, status, reason });
+}
+
+export function setChargeCode(sessionToken: string, id: string, chargeCode: string): Promise<unknown> {
+  return postAction(ENDPOINTS.fleet, sessionToken, "vehicle_set_code", { id, charge_code: chargeCode });
 }
 
 export function upsertDeadline(

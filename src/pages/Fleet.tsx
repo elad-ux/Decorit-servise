@@ -26,6 +26,7 @@ import {
   insuranceOf,
   lightForDays,
   registrySync,
+  setChargeCode,
   setVehicleStatus,
   updateVehicle,
   upsertDeadline,
@@ -395,6 +396,8 @@ function VehicleModal({
   const [nickname, setNickname] = useState("");
   const [notes, setNotes] = useState("");
   const [reason, setReason] = useState("");
+  const [code, setCode] = useState("");
+  const [showCode, setShowCode] = useState(false);
 
   async function load() {
     try {
@@ -403,6 +406,7 @@ function VehicleModal({
       setNickname(res.nickname ?? "");
       setNotes(res.notes ?? "");
       setReason(res.status_reason ?? "");
+      setCode(res.charge_code ?? "");
     } catch (err) {
       setError(err instanceof ApiError ? err.message : "שגיאה בטעינת הרכב");
     }
@@ -453,6 +457,21 @@ function VehicleModal({
               <div>
                 {STATUS_LABEL[v.status]}
                 {v.status_since ? ` מ-${formatDate(v.status_since)}` : ""}
+              </div>
+            </div>
+            <div>
+              <div className="fleet-days">קוד הטענה</div>
+              <div>
+                {v.charge_code ? (
+                  <>
+                    <span className="mono">{showCode ? v.charge_code : "••••••"}</span>{" "}
+                    <button type="button" className="btn-link" onClick={() => setShowCode((x) => !x)}>
+                      {showCode ? "הסתר" : "הצג"}
+                    </button>
+                  </>
+                ) : (
+                  <span className="fleet-tag fleet-tag-unknown">לא הוזן</span>
+                )}
               </div>
             </div>
             {reg && (
@@ -544,7 +563,17 @@ function VehicleModal({
               <div className="form-row">
                 <div className="field">
                   <label>כינוי</label>
-                  <input value={nickname} onChange={(e) => setNickname(e.target.value)} placeholder="למשל: המאסטר של המחסן" />
+                  <input value={nickname} onChange={(e) => setNickname(e.target.value)} placeholder="למשל: הקנגו של המחסן" />
+                </div>
+                <div className="field">
+                  <label>קוד הטענה</label>
+                  <input
+                    value={code}
+                    onChange={(e) => setCode(e.target.value)}
+                    type={showCode ? "text" : "password"}
+                    autoComplete="off"
+                    dir="ltr"
+                  />
                 </div>
                 <div className="field">
                   <label>הערות</label>
@@ -557,7 +586,12 @@ function VehicleModal({
                   className="btn btn-sm"
                   style={{ width: "auto" }}
                   disabled={busy}
-                  onClick={() => run(() => updateVehicle(sessionToken, v.id, { nickname, notes }))}
+                  onClick={() =>
+                    run(async () => {
+                      await updateVehicle(sessionToken, v.id, { nickname, notes });
+                      if (code !== (v.charge_code ?? "")) await setChargeCode(sessionToken, v.id, code);
+                    })
+                  }
                 >
                   שמירת פרטים
                 </button>
