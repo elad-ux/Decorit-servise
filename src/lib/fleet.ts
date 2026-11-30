@@ -1,5 +1,5 @@
 import { ENDPOINTS } from "./config";
-import { postAction } from "./api";
+import { postAction, postJson } from "./api";
 
 /**
  * Fleet module (ניהול רכבים). One webhook, action-multiplexed like cutting.
@@ -61,6 +61,9 @@ export interface FleetVehicle {
   /** Only present on vehicle_get (the card); the list view gets has_charge_code instead. */
   charge_code?: string | null;
   has_charge_code?: boolean;
+  doc_count?: number;
+  documents?: FleetDocument[];
+  contacts?: FleetContact[];
 }
 
 export interface FleetOverview {
@@ -244,4 +247,161 @@ export function deleteRecipient(sessionToken: string, id: string): Promise<unkno
 export function formatPhone(p: string): string {
   const local = p.startsWith("972") ? "0" + p.slice(3) : p;
   return local.length === 10 ? `${local.slice(0, 3)}-${local.slice(3, 6)}-${local.slice(6)}` : local;
+}
+
+/* ---------- Documents & emergency contacts ---------- */
+
+export type FleetDocType =
+  | "vehicle_license"
+  | "insurance_mandatory"
+  | "insurance_comprehensive"
+  | "insurance_third_party"
+  | "other";
+
+export const DOC_TYPE_LABEL: Record<FleetDocType, string> = {
+  vehicle_license: "רישיון רכב",
+  insurance_mandatory: "ביטוח חובה",
+  insurance_comprehensive: "ביטוח מקיף",
+  insurance_third_party: "ביטוח צד ג׳",
+  other: "מסמך אחר",
+};
+
+export interface FleetDocument {
+  id: string;
+  doc_type: FleetDocType;
+  original_name: string | null;
+  mime_type: string | null;
+  valid_from: string | null;
+  valid_until: string | null;
+  policy_number: string | null;
+  insurer: string | null;
+  agent: string | null;
+  coverage: string | null;
+  plate_mismatch: boolean;
+  parse_status: "done" | "failed";
+  status: "current" | "replaced" | "archived";
+  uploaded_at: string;
+}
+
+export type ContactCategory =
+  | "towing"
+  | "roadside"
+  | "claims"
+  | "accident"
+  | "glass"
+  | "replacement_car"
+  | "agent"
+  | "insurer"
+  | "other";
+
+export const CONTACT_CATEGORY_LABEL: Record<ContactCategory, string> = {
+  towing: "גרירה",
+  roadside: "שירותי דרך",
+  claims: "מוקד תביעות",
+  accident: "תאונות",
+  glass: "שמשות",
+  replacement_car: "רכב חלופי",
+  agent: "סוכן ביטוח",
+  insurer: "חברת הביטוח",
+  other: "אחר",
+};
+
+export interface FleetContact {
+  id: string;
+  vehicle_id: string | null;
+  document_id: string | null;
+  category: ContactCategory;
+  label: string;
+  phone: string;
+  notes: string | null;
+  source: "document" | "manual";
+  verified: boolean;
+}
+
+export interface DocUploadResult {
+  document_id: string;
+  doc_type: FleetDocType;
+  valid_until: string | null;
+  mandatory_valid_until: string | null;
+  policy_number: string | null;
+  insurer: string | null;
+  contacts_added: number;
+  deadline_updated: string | null;
+  plate_mismatch: boolean;
+  plate_in_document: string | null;
+  parse_ok: boolean;
+}
+
+/** Largest file we send; it travels as base64 (~4/3 of its size) inside one JSON request. */
+export const DOC_MAX_BYTES = 8 * 1024 * 1024;
+
+function fileToBase64(file: File): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => {
+      const result = reader.result as string;
+      resolve(result.slice(result.indexOf(",") + 1));
+    };
+    reader.onerror = () => reject(reader.error);
+    reader.readAsDataURL(file);
+  });
+}
+
+/** Uploads a vehicle document; the server stores it, reads it with GPT and updates dates/phones. */
+export async function uploadVehicleDoc(
+  sessionToken: string,
+  vehicleId: string,
+  file: File,
+  docType: FleetDocType | "auto",
+): Promise<DocUploadResult> {
+  const file_base64 = await fileToBase64(file);
+  const res = await postJson<{ ok: true; data: DocUploadResult }>(ENDPOINTS.fleetDoc, {
+    session_token: sessionToken,
+    action: "doc_upload",
+    payload: { vehicle_id: vehicleId, doc_type: docType, original_name: file.name },
+    file_base64,
+  });
+  return res.data;
+}
+
+/** Signed URL valid for 10 minutes. */
+export async function getVehicleDocUrl(sessionToken: string, id: string): Promise<string> {
+  const res = await postJson<{ ok: true; data: { url: string } }>(ENDPOINTS.fleetDoc, {
+    session_token: sessionToken,
+    action: "doc_url",
+    payload: { id },
+  });
+  return res.data.url;
+}
+
+export function archiveVehicleDoc(sessionToken: string, id: string): Promise<unknown> {
+  return postAction(ENDPOINTS.fleet, sessionToken, "doc_archive", { id });
+}
+
+export function upsertContact(
+  sessionToken: string,
+  input: { id?: string; vehicle_id: string | null; category: ContactCategory; label: string; phone: string; notes?: string },
+): Promise<unknown> {
+  return postAction(ENDPOINTS.fleet, sessionToken, "contact_upsert", input);
+}
+
+export function verifyContact(sessionToken: string, id: string): Promise<unknown> {
+  return postAction(ENDPOINTS.fleet, sessionToken, "contact_verify", { id });
+}
+
+export function deleteContact(sessionToken: string, id: string): Promise<unknown> {
+  return postAction(ENDPOINTS.fleet, sessionToken, "contact_delete", { id });
+}
+
+/** A tel: link that keeps Israeli star-codes (*2626) dialable. */
+export function telHref(phone: string): string {
+  return "tel:" + phone.replace(/[^0-9*+#]/g, "").replace(/#/g, "%23");
+}
+
+export function formatContactPhone(phone: string): string {
+  const d = phone.replace(/[^0-9*+#]/g, "");
+  if (/^0\d{9}$/.test(d)) return `${d.slice(0, 3)}-${d.slice(3, 6)}-${d.slice(6)}`;
+  if (/^0\d{8}$/.test(d)) return `${d.slice(0, 2)}-${d.slice(2)}`;
+  if (/^1[78]00\d{6}$/.test(d)) return `${d.slice(0, 1)}-${d.slice(1, 4)}-${d.slice(4, 7)}-${d.slice(7)}`;
+  return d;
 }

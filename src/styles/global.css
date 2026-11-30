@@ -1632,9 +1632,9 @@ tbody tr.row-urgent:hover {
 
 .fleet-card-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(130px, 1fr));
   gap: 0.75rem 1rem;
-  margin-bottom: 0.5rem;
+  margin: 0.75rem 0 0.5rem;
 }
 
 .fleet-form,
@@ -1689,3 +1689,51 @@ tbody tr.row-urgent:hover {
 .fleet-recipient-head { display: flex; align-items: center; gap: 0.75rem; flex-wrap: wrap; }
 .fleet-recipient-actions { margin-inline-start: auto; display: flex; gap: 0.75rem; }
 .fleet-recipient-toggles { display: flex; flex-wrap: wrap; gap: 0.35rem 1.1rem; margin-top: 0.4rem; font-size: 0.85rem; }
+
+.fleet-emergency {
+  background: #fff4f2;
+  border: 1px solid #f0cfc9;
+  border-radius: var(--radius-md);
+  padding: 0.75rem 0.9rem;
+  margin: 0.75rem 0 0.5rem;
+}
+.fleet-emergency-title { font-weight: 700; margin-bottom: 0.4rem; color: var(--ink); }
+.fleet-contact {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.25rem 0.6rem;
+  padding: 0.45rem 0;
+  border-top: 1px solid #f3dcd8;
+}
+.fleet-contact:first-of-type { border-top: none; }
+.fleet-contact-call {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  text-decoration: none;
+  color: inherit;
+  flex: 1 1 auto;
+  min-width: 0;
+}
+.fleet-contact-label { font-weight: 600; }
+.fleet-contact-phone {
+  margin-inline-start: auto;
+  direction: ltr;
+  unicode-bidi: isolate;
+  font-weight: 700;
+  color: #a12d20;
+  font-size: 1rem;
+}
+.fleet-contact-actions { display: flex; gap: 0.6rem; font-size: 0.85rem; }
+.fleet-contact-note { flex-basis: 100%; }
+
+.fleet-doc {
+  border: 1px solid var(--linen);
+  border-radius: var(--radius-md);
+  padding: 0.6rem 0.8rem;
+  margin-bottom: 0.5rem;
+  background: var(--paper);
+}
+.fleet-doc-old { opacity: 0.6; }
+.fleet-doc-head { display: flex; flex-wrap: wrap; align-items: center; gap: 0.3rem 0.75rem; }

@@ -6,6 +6,7 @@ import { myPermissions } from "../lib/permissions";
 import Modal from "../components/Modal";
 import TopBar from "../components/TopBar";
 import FleetSettingsModal from "./FleetSettingsModal";
+import { EmergencyContacts, VehicleDocuments } from "./FleetDocsSection";
 import {
   DEADLINE_LABEL,
   KIND_LABEL,
@@ -298,7 +299,10 @@ export default function Fleet() {
                     </td>
                     <td>
                       <div className="fleet-title">{vehicleTitle(v)}</div>
-                      <div className="fleet-days">{KIND_LABEL[v.kind]}</div>
+                      <div className="fleet-days">
+                        {KIND_LABEL[v.kind]}
+                        {v.doc_count ? ` · 📎 ${v.doc_count}` : ""}
+                      </div>
                     </td>
                     <td>
                       <span className="mono">{v.plate_number}</span>
@@ -433,10 +437,15 @@ function VehicleModal({
 
   const open = v?.deadlines.filter((d) => d.status === "open") ?? [];
   const history = v?.deadlines.filter((d) => d.status !== "open") ?? [];
+  // the month-only "insurance" estimate is shown only until a real policy replaces it
   const kindsToShow: DeadlineKind[] = v
-    ? v.kind === "forklift" || v.kind === "equipment"
-      ? ["test", "insurance", "inspector_report"]
-      : ["test", "insurance"]
+    ? [
+        "test",
+        ...(open.some((d) => d.kind === "insurance") ? (["insurance"] as DeadlineKind[]) : []),
+        "insurance_mandatory",
+        "insurance_comprehensive",
+        ...(v.kind === "forklift" || v.kind === "equipment" ? (["inspector_report"] as DeadlineKind[]) : []),
+      ]
     : [];
   const reg = (v?.registry_data ?? null) as Record<string, string | number | null> | null;
 
@@ -447,6 +456,15 @@ function VehicleModal({
         <p className="muted">טוען...</p>
       ) : (
         <>
+          <EmergencyContacts
+            vehicle={v}
+            sessionToken={sessionToken}
+            canManage={canManage}
+            onChanged={async () => {
+              await load();
+              onChanged();
+            }}
+          />
           <div className="fleet-card-grid">
             <div>
               <div className="fleet-days">סוג</div>
@@ -556,6 +574,16 @@ function VehicleModal({
               }
             />
           )}
+
+          <VehicleDocuments
+            vehicle={v}
+            sessionToken={sessionToken}
+            canManage={canManage}
+            onChanged={async () => {
+              await load();
+              onChanged();
+            }}
+          />
 
           {canManage && (
             <>
