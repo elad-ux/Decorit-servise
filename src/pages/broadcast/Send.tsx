@@ -18,6 +18,20 @@ import { META_MEDIA_LIMITS, UPLOAD_TRANSPORT_SAFE_IMAGE_BYTES, compressImageIfNe
 
 const CANCELLABLE_BATCH_STATUSES = new Set(["sending", "scheduled"]);
 
+/**
+ * Carousel sends use per-card media IDs uploaded to Meta when the campaign is
+ * created (n8n "Broadcast Send" → POST /media). Meta: "Media IDs returned by
+ * the API expire after 30 days", so a carousel campaign must go out before
+ * that. One hour of margin covers the 5-minute queue cron and the send loop.
+ */
+const CAROUSEL_MAX_SCHEDULE_MS = 30 * 24 * 60 * 60 * 1000 - 60 * 60 * 1000;
+
+/** Date → value for <input type="datetime-local"> (local time, minutes precision). */
+function toLocalInputValue(d: Date): string {
+  const pad = (n: number) => String(n).padStart(2, "0");
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+}
+
 const MEDIA_HEADER_TYPES = ["image", "video", "document"] as const;
 
 const MEDIA_TYPE_LABEL: Record<(typeof MEDIA_HEADER_TYPES)[number], string> = {
@@ -61,6 +75,10 @@ export default function BroadcastSend() {
   const readyTemplates = templates.filter((t) => t.status === "approved" && !!t.meta_template_name);
   const selectedTemplate = readyTemplates.find((t) => t.id === templateId);
   const needsMedia = selectedTemplate ? (MEDIA_HEADER_TYPES as readonly string[]).includes(selectedTemplate.header_type) : false;
+  const isCarousel = selectedTemplate?.header_type === "carousel";
+  const carouselScheduleMax = isCarousel ? toLocalInputValue(new Date(Date.now() + CAROUSEL_MAX_SCHEDULE_MS)) : undefined;
+  const scheduleTooFar =
+    isCarousel && !!scheduledFor && new Date(scheduledFor).getTime() - Date.now() > CAROUSEL_MAX_SCHEDULE_MS;
 
   async function load() {
     setLoading(true);
@@ -163,6 +181,10 @@ export default function BroadcastSend() {
       setError("התבנית הנבחרת דורשת מדיה בכותרת — יש להעלות קובץ קודם");
       return;
     }
+    if (scheduleTooFar) {
+      setError("קמפיין קרוסלה ניתן לתזמון עד 30 יום קדימה (תוקף קובצי המדיה אצל Meta הוא 30 יום).");
+      return;
+    }
     const template = readyTemplates.find((t) => t.id === templateId);
     const confirmMsg = scheduledFor
       ? `הקמפיין יתוזמן ל-${new Date(scheduledFor).toLocaleString("he-IL")} וישלח הודעות וואטסאפ אמיתיות ללקוחות. להמשיך?`
@@ -259,7 +281,12 @@ export default function BroadcastSend() {
         )}
         <div className="field">
           <label>תזמון (אופציונלי)</label>
-          <input type="datetime-local" value={scheduledFor} onChange={(e) => setScheduledFor(e.target.value)} />
+          <input type="datetime-local" value={scheduledFor} max={carouselScheduleMax} onChange={(e) => setScheduledFor(e.target.value)} />
+          {isCarousel && (
+            <p className="muted" style={{ marginTop: "0.25rem", color: scheduleTooFar ? "var(--danger-500)" : undefined }}>
+              תבנית קרוסלה: תזמון עד 30 יום קדימה בלבד — קובצי המדיה של הכרטיסים פגים אצל Meta אחרי 30 יום.
+            </p>
+          )}
         </div>
       </div>
 

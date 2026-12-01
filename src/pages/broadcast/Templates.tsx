@@ -55,6 +55,13 @@ const EMPTY_FORM: FormState = {
 };
 
 const EMPTY_CAROUSEL_CARD: TemplateCarouselCard = { header_type: "image", header_sample_media_url: "", body_text: "", buttons: [] };
+const DEFAULT_CARD_BUTTON: TemplateButton = { type: "quick_reply", text: "מעוניין/ת", value: "" };
+const CARD_BODY_MAX = 160;
+/** Meta Cloud API supported media types (Supported Media Types): image = JPEG/PNG, video = MP4/3GPP (H.264 + AAC). */
+const META_IMAGE_TYPES = ["image/jpeg", "image/png"];
+const META_VIDEO_TYPES = ["video/mp4", "video/3gpp"];
+const CARD_ACCEPT = { image: META_IMAGE_TYPES.join(","), video: META_VIDEO_TYPES.join(",") } as const;
+const BUTTON_TEXT_MAX = 25;
 
 const STATUS_LABEL: Record<BroadcastTemplate["status"], string> = {
   draft: "טיוטה",
@@ -201,6 +208,13 @@ function templateToPreviewForm(t: BroadcastTemplate): FormState {
   };
 }
 
+/** True if any card's button caption/link differs from card 1's. */
+function cardButtonsDiffer(cards: TemplateCarouselCard[]): boolean {
+  const base = cards[0];
+  if (!base) return false;
+  return cards.some((c) => c.buttons.some((b, k) => b.text !== base.buttons[k]?.text || b.value !== base.buttons[k]?.value));
+}
+
 function carouselWarning(cards: TemplateCarouselCard[]): string | null {
   if (cards.length === 0) return null;
   if (cards.length < 2) return "קרוסלה דורשת לפחות 2 כרטיסים.";
@@ -212,6 +226,12 @@ function carouselWarning(cards: TemplateCarouselCard[]): string | null {
   if (noButtonCards.length > 0) {
     return `Meta מחייבת לפחות כפתור אחד בכל כרטיס בקרוסלה. חסר כפתור ב${noButtonCards.length === 1 ? "כרטיס" : "כרטיסים"} ${noButtonCards.join(", ")}.`;
   }
+  const withText = cards.filter((c) => (c.body_text ?? "").trim()).length;
+  if (withText > 0 && withText < cards.length) return "אם לכרטיס אחד יש טקסט — לכל הכרטיסים חייב להיות טקסט (דרישת Meta: מבנה זהה בכל הכרטיסים).";
+  const longText = cards.map((c, i) => ((c.body_text ?? "").length > CARD_BODY_MAX ? i + 1 : 0)).filter((n) => n > 0);
+  if (longText.length) return `טקסט כרטיס מוגבל ל-${CARD_BODY_MAX} תווים (כרטיס ${longText.join(", ")}).`;
+  if (cards.some((c) => c.buttons.some((b) => !b.text.trim()))) return "לכל כפתור חייב להיות כיתוב.";
+  if (cards.some((c) => c.buttons.some((b) => b.type !== "quick_reply" && !b.value.trim()))) return "חסר קישור/טלפון בכפתור באחד הכרטיסים.";
   const signatures = new Set(cards.map((c) => c.buttons.map((b) => b.type).join(",")));
   if (signatures.size > 1) return 'לכל הכרטיסים חייב להיות אותו מספר וסוג כפתורים, באותו סדר (לפי הגבלת Meta).';
   return null;
@@ -372,7 +392,14 @@ export default function BroadcastTemplates() {
   const [saving, setSaving] = useState(false);
   const [busyId, setBusyId] = useState<string | null>(null);
   const [uploading, setUploading] = useState(false);
-  const [uploadingCardIndex, setUploadingCardIndex] = useState<number | null>(null);
+  const [uploadingCards, setUploadingCards] = useState<Set<number>>(new Set());
+  /**
+   * Carousel button uniformity lock. Locked (default) = every card has exactly
+   * card 1's button captions/links — the shape Meta's docs show and that's
+   * known to pass review. Unlocked = each card may have its own caption/link
+   * (types and order stay identical, which Meta does require).
+   */
+  const [cardButtonsUnlocked, setCardButtonsUnlocked] = useState(false);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [aiSuggesting, setAiSuggesting] = useState(false);
   const [aiSuggestion, setAiSuggestion] = useState<AiContentSuggestion | null>(null);
@@ -382,6 +409,14 @@ export default function BroadcastTemplates() {
   const cardTextareaRefs = useRef<Record<number, HTMLTextAreaElement | null>>({});
 
   const selected = templates.find((t) => t.id === selectedId) ?? null;
+
+  const editorOpen = editing !== null;
+  useEffect(() => {
+    if (!editing || editing.header_type !== "carousel") return;
+    setCardButtonsUnlocked(cardButtonsDiffer(editing.carousel_cards));
+    // Only when an editor session opens or switches to carousel — not on every keystroke.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [editorOpen, editing?.id, editing?.header_type]);
 
   function openEdit(t: BroadcastTemplate) {
     setEditing({
@@ -444,7 +479,7 @@ export default function BroadcastTemplates() {
       await upsertTemplate(sessionToken, {
         id: editing.id,
         name: editing.name,
-        category: editing.category || undefined,
+        category: editing.header_type === "carousel" ? "marketing" : editing.category || undefined,
         language: editing.language,
         header_type: editing.header_type,
         header_text: editing.header_type === "text" ? editing.header_text || undefined : undefined,
@@ -619,7 +654,7 @@ export default function BroadcastTemplates() {
     setEditing({
       ...editing,
       body_text: aiSuggestion.suggested_text ?? editing.body_text,
-      category: aiSuggestion.category,
+      category: editing.header_type === "carousel" ? "marketing" : aiSuggestion.category,
     });
     setAiSuggestion(null);
   }
@@ -640,43 +675,184 @@ export default function BroadcastTemplates() {
     setEditing({ ...editing, buttons: editing.buttons.filter((_, idx) => idx !== i) });
   }
 
-  function addCard() {
-    if (!editing) return;
-    if (editing.carousel_cards.length >= 10) return;
-    setEditing({ ...editing, carousel_cards: [...editing.carousel_cards, { ...EMPTY_CAROUSEL_CARD, buttons: [] }] });
+  // ---- Carousel: unified builder -----------------------------------------
+  // Meta requires every card to share the same structure (media type,
+  // button count/types/order). Instead of making the user repeat that on
+  // every card and only warning afterwards, card 1 is the "structure
+  // source": shared settings edit all cards at once, new cards are cloned
+  // from it, and per-card fields are limited to what may actually differ
+  // (media, text, button caption / link). All updates are functional so
+  // bulk uploads running in parallel never overwrite each other.
+
+  function setCards(fn: (cards: TemplateCarouselCard[]) => TemplateCarouselCard[]) {
+    setEditing((prev) => (prev ? { ...prev, carousel_cards: fn(prev.carousel_cards) } : prev));
   }
 
   function updateCard(i: number, patch: Partial<TemplateCarouselCard>) {
-    if (!editing) return;
-    const cards = editing.carousel_cards.map((c, idx) => (idx === i ? { ...c, ...patch } : c));
-    setEditing({ ...editing, carousel_cards: cards });
+    setCards((cards) => cards.map((c, idx) => (idx === i ? { ...c, ...patch } : c)));
+  }
+
+  /** A blank card that already matches card 1's structure (media type + buttons). */
+  function cloneStructure(cards: TemplateCarouselCard[]): TemplateCarouselCard {
+    const base = cards[0];
+    if (!base) return { ...EMPTY_CAROUSEL_CARD, buttons: [{ ...DEFAULT_CARD_BUTTON }] };
+    return { header_type: base.header_type, header_sample_media_url: "", body_text: "", buttons: base.buttons.map((b) => ({ ...b })) };
+  }
+
+  function addCard() {
+    setCards((cards) => (cards.length >= 10 ? cards : [...cards, cloneStructure(cards)]));
+  }
+
+  function duplicateCard(i: number) {
+    setCards((cards) => {
+      if (cards.length >= 10 || !cards[i]) return cards;
+      const copy = { ...cards[i], buttons: cards[i].buttons.map((b) => ({ ...b })) };
+      return [...cards.slice(0, i + 1), copy, ...cards.slice(i + 1)];
+    });
+  }
+
+  function moveCard(i: number, dir: -1 | 1) {
+    setCards((cards) => {
+      const j = i + dir;
+      if (j < 0 || j >= cards.length) return cards;
+      const next = [...cards];
+      [next[i], next[j]] = [next[j], next[i]];
+      return next;
+    });
   }
 
   function removeCard(i: number) {
-    if (!editing) return;
-    setEditing({ ...editing, carousel_cards: editing.carousel_cards.filter((_, idx) => idx !== i) });
+    setCards((cards) => cards.filter((_, idx) => idx !== i));
   }
 
-  function addCardButton(cardIndex: number) {
-    if (!editing) return;
-    const card = editing.carousel_cards[cardIndex];
-    if (!card || card.buttons.length >= 2) return;
-    updateCard(cardIndex, { buttons: [...card.buttons, { type: "quick_reply", text: "", value: "" }] });
+  function setSharedMediaType(type: TemplateCarouselCard["header_type"]) {
+    // Switching media type invalidates media already uploaded for the other type.
+    setCards((cards) =>
+      cards.map((c) => (c.header_type === type ? c : { ...c, header_type: type, header_sample_media_url: "" })),
+    );
   }
 
-  function updateCardButton(cardIndex: number, buttonIndex: number, patch: Partial<TemplateButton>) {
-    if (!editing) return;
-    const card = editing.carousel_cards[cardIndex];
-    if (!card) return;
-    const buttons = card.buttons.map((b, idx) => (idx === buttonIndex ? { ...b, ...patch } : b));
-    updateCard(cardIndex, { buttons });
+  /**
+   * Edits shared button slot `slot` on every card. Caption/value only
+   * propagate to cards that still hold the old shared value — a card whose
+   * caption or link was customised keeps it. Type changes always apply to
+   * all cards (Meta requires identical types).
+   */
+  function updateSharedButton(slot: number, patch: Partial<TemplateButton>) {
+    setCards((cards) => {
+      const old = cards[0]?.buttons[slot];
+      if (!old) return cards;
+      return cards.map((c) => {
+        const b = c.buttons[slot];
+        if (!b) return c;
+        const nb: TemplateButton = { ...b };
+        if (patch.type !== undefined) {
+          nb.type = patch.type;
+          if (patch.type === "quick_reply") nb.value = "";
+          else if (patch.type !== b.type) nb.value = "";
+        }
+        const force = !cardButtonsUnlocked || c === cards[0];
+        if (patch.text !== undefined && (force || b.text === old.text)) nb.text = patch.text;
+        if (patch.value !== undefined && (force || b.value === old.value)) nb.value = patch.value;
+        return { ...c, buttons: c.buttons.map((x, k) => (k === slot ? nb : x)) };
+      });
+    });
   }
 
-  function removeCardButton(cardIndex: number, buttonIndex: number) {
+  function addSharedButton() {
+    setCards((cards) =>
+      cards[0] && cards[0].buttons.length < 2
+        ? cards.map((c) => ({ ...c, buttons: [...c.buttons, { ...DEFAULT_CARD_BUTTON }] }))
+        : cards,
+    );
+  }
+
+  function removeSharedButton(slot: number) {
+    setCards((cards) => cards.map((c) => ({ ...c, buttons: c.buttons.filter((_, k) => k !== slot) })));
+  }
+
+  function updateCardButton(cardIndex: number, slot: number, patch: Partial<TemplateButton>) {
+    setCards((cards) =>
+      cards.map((c, idx) =>
+        idx === cardIndex ? { ...c, buttons: c.buttons.map((b, k) => (k === slot ? { ...b, ...patch } : b)) } : c,
+      ),
+    );
+  }
+
+  function setButtonsLock(unlocked: boolean) {
     if (!editing) return;
-    const card = editing.carousel_cards[cardIndex];
-    if (!card) return;
-    updateCard(cardIndex, { buttons: card.buttons.filter((_, idx) => idx !== buttonIndex) });
+    if (!unlocked && cardButtonsDiffer(editing.carousel_cards)) {
+      if (!confirm("נעילת אחידות תחליף את הכיתוב והקישור בכל הכרטיסים לאלה של כרטיס 1. להמשיך?")) return;
+      setCards((cards) => {
+        const base = cards[0];
+        if (!base) return cards;
+        return cards.map((c) => ({ ...c, buttons: c.buttons.map((b, k) => ({ ...b, text: base.buttons[k]?.text ?? b.text, value: base.buttons[k]?.value ?? b.value })) }));
+      });
+    }
+    setCardButtonsUnlocked(unlocked);
+  }
+
+  /** Copies card 1's text to every card that's still empty. */
+  function fillEmptyCardTexts() {
+    setCards((cards) => {
+      const src = cards[0]?.body_text ?? "";
+      if (!src.trim()) return cards;
+      return cards.map((c) => ((c.body_text ?? "").trim() ? c : { ...c, body_text: src }));
+    });
+  }
+
+  async function uploadCardFile(cardIndex: number, file: File, mediaType: TemplateCarouselCard["header_type"]) {
+    const limit = META_MEDIA_LIMITS[mediaType];
+    let toUpload: File = file;
+    if (mediaType === "video" && !META_VIDEO_TYPES.includes(file.type)) {
+      setError(`${file.name}: Meta מקבלת וידאו רק בפורמט MP4 או 3GPP.`);
+      return;
+    }
+    if (mediaType === "image") {
+      const compressionTarget = Math.min(limit.bytes, UPLOAD_TRANSPORT_SAFE_IMAGE_BYTES);
+      if (!META_IMAGE_TYPES.includes(file.type)) {
+        // WebP/HEIC/etc. aren't accepted by Meta — re-encode to JPEG (forcing a pass with a 1-byte-smaller budget triggers the encoder).
+        try {
+          toUpload = await compressImageIfNeeded(file, Math.min(compressionTarget, file.size - 1));
+        } catch {
+          setError(`${file.name}: לא ניתן להמיר את התמונה ל-JPEG — Meta מקבלת רק JPEG או PNG.`);
+          return;
+        }
+        if (!META_IMAGE_TYPES.includes(toUpload.type)) {
+          setError(`${file.name}: לא ניתן להמיר את התמונה ל-JPEG — Meta מקבלת רק JPEG או PNG.`);
+          return;
+        }
+      } else if (file.size > compressionTarget) {
+        toUpload = await compressImageIfNeeded(file, compressionTarget);
+      }
+    }
+    if (toUpload.size > limit.bytes) {
+      setError(`${file.name}: הקובץ גדול מדי (${(toUpload.size / 1024 / 1024).toFixed(1)}MB) — Meta מגבילה ${mediaType === "image" ? "תמונה" : "וידאו"} עד ${limit.label}.`);
+      return;
+    }
+
+    const localPreviewUrl = URL.createObjectURL(toUpload);
+    updateCard(cardIndex, { header_sample_media_url: localPreviewUrl });
+    setUploadingCards((s) => new Set(s).add(cardIndex));
+    try {
+      const { url } = await uploadBroadcastMedia(sessionToken, toUpload);
+      setCards((cards) =>
+        cards.map((c) => (c.header_sample_media_url === localPreviewUrl ? { ...c, header_sample_media_url: url } : c)),
+      );
+      URL.revokeObjectURL(localPreviewUrl);
+    } catch (err) {
+      setError(
+        err instanceof ApiError
+          ? `${file.name}: ${err.message}`
+          : `שגיאה בהעלאת ${file.name} — התצוגה המקדימה עדיין מציגה את הקובץ, אפשר לבחור אותו שוב בכרטיס.`,
+      );
+    } finally {
+      setUploadingCards((s) => {
+        const n = new Set(s);
+        n.delete(cardIndex);
+        return n;
+      });
+    }
   }
 
   async function handleCardFileChange(cardIndex: number, e: React.ChangeEvent<HTMLInputElement>) {
@@ -684,34 +860,51 @@ export default function BroadcastTemplates() {
     e.target.value = "";
     if (!file || !editing) return;
     setError(null);
+    await uploadCardFile(cardIndex, file, editing.carousel_cards[cardIndex]?.header_type ?? "image");
+  }
 
-    const limit = META_MEDIA_LIMITS.image;
-    let toUpload: File = file;
-    const compressionTarget = Math.min(limit.bytes, UPLOAD_TRANSPORT_SAFE_IMAGE_BYTES);
-    if (file.size > compressionTarget) {
-      toUpload = await compressImageIfNeeded(file, compressionTarget);
-    }
-    if (toUpload.size > limit.bytes) {
-      setError(`הקובץ גדול מדי (${(toUpload.size / 1024 / 1024).toFixed(1)}MB) — Meta מגבילה תמונה עד ${limit.label}.`);
-      return;
-    }
+  /**
+   * Bulk upload: every selected file becomes a card (filling empty cards
+   * first, then adding new ones cloned from card 1), up to Meta's 10.
+   */
+  async function handleBulkCardFiles(e: React.ChangeEvent<HTMLInputElement>) {
+    const files = Array.from(e.target.files ?? []);
+    e.target.value = "";
+    if (!files.length || !editing) return;
+    setError(null);
 
-    const localPreviewUrl = URL.createObjectURL(toUpload);
-    updateCard(cardIndex, { header_sample_media_url: localPreviewUrl });
+    const cards = editing.carousel_cards;
+    const mediaType: TemplateCarouselCard["header_type"] =
+      cards[0]?.header_type ?? (files[0].type.startsWith("video/") ? "video" : "image");
+    const wrongType = files.filter((f) => !f.type.startsWith(mediaType + "/"));
+    const usable = files.filter((f) => f.type.startsWith(mediaType + "/"));
 
-    setUploadingCardIndex(cardIndex);
-    try {
-      const { url } = await uploadBroadcastMedia(sessionToken, toUpload);
-      updateCard(cardIndex, { header_sample_media_url: url });
-      URL.revokeObjectURL(localPreviewUrl);
-    } catch (err) {
-      setError(
-        err instanceof ApiError
-          ? err.message
-          : "שגיאה בהעלאת הקובץ — התצוגה המקדימה עדיין מציגה את הקובץ שנבחר, אפשר לנסות שוב.",
-      );
-    } finally {
-      setUploadingCardIndex(null);
+    const emptySlots = cards.map((c, i) => (c.header_sample_media_url ? -1 : i)).filter((i) => i >= 0);
+    const capacity = emptySlots.length + (10 - cards.length);
+    const accepted = usable.slice(0, capacity);
+    const newCount = Math.max(0, accepted.length - emptySlots.length);
+
+    const messages: string[] = [];
+    if (wrongType.length) messages.push(`${wrongType.length} קבצים דולגו — כל הכרטיסים חייבים להיות ${mediaType === "image" ? "תמונה" : "וידאו"}.`);
+    if (usable.length > capacity) messages.push(`נבחרו ${usable.length} קבצים, אך קרוסלה מוגבלת ל-10 כרטיסים — נוספו ${capacity} הראשונים.`);
+    if (messages.length) setError(messages.join(" "));
+
+    const targets: number[] = [...emptySlots.slice(0, accepted.length)];
+    for (let k = 0; k < newCount; k++) targets.push(cards.length + k);
+
+    setEditing((prev) => {
+      if (!prev) return prev;
+      let next = prev.carousel_cards.map((c) => (c.header_type === mediaType ? c : { ...c, header_type: mediaType }));
+      for (let k = 0; k < newCount; k++) {
+        const clone = cloneStructure(next);
+        next = [...next, { ...clone, header_type: mediaType }];
+      }
+      return { ...prev, carousel_cards: next };
+    });
+
+    // Upload sequentially — the n8n upload webhook is a single small instance.
+    for (let k = 0; k < accepted.length; k++) {
+      await uploadCardFile(targets[k], accepted[k], mediaType);
     }
   }
 
@@ -899,7 +1092,11 @@ export default function BroadcastTemplates() {
               </div>
               <div className="field">
                 <label>קטגוריית התבנית (לפי Meta)</label>
-                <select value={editing.category} onChange={(e) => setEditing({ ...editing, category: e.target.value })}>
+                <select
+                  value={editing.header_type === "carousel" ? "marketing" : editing.category}
+                  disabled={editing.header_type === "carousel"}
+                  onChange={(e) => setEditing({ ...editing, category: e.target.value })}
+                >
                   {Object.entries(TEMPLATE_CATEGORY_LABEL).map(([value, label]) => (
                     <option key={value} value={value}>
                       {label}
@@ -912,7 +1109,11 @@ export default function BroadcastTemplates() {
                 <label>כותרת (Header)</label>
                 <select
                   value={editing.header_type}
-                  onChange={(e) => setEditing({ ...editing, header_type: e.target.value as HeaderType })}
+                  onChange={(e) => {
+                    const ht = e.target.value as HeaderType;
+                    // Meta: carousel templates exist only in the MARKETING category.
+                    setEditing({ ...editing, header_type: ht, category: ht === "carousel" ? "marketing" : editing.category });
+                  }}
                 >
                   {(Object.keys(HEADER_TYPE_LABEL) as HeaderType[]).map((ht) => (
                     <option key={ht} value={ht}>
@@ -958,129 +1159,284 @@ export default function BroadcastTemplates() {
                 </div>
               )}
 
-              {editing.header_type === "carousel" && (
-                <div className="field">
-                  <label>כרטיסי הקרוסלה (2–10)</label>
-                  <p className="muted" style={{ marginTop: 0 }}>
-                    דרישות Meta: לכל כרטיס חייבים להיות תמונה/וידאו ו<strong>לפחות כפתור אחד</strong> (עד 2). כל הכרטיסים
-                    חייבים להכיל אותו מספר, סוג וסדר כפתורים, ואותו סוג מדיה. תבנית שכרטיס בה ללא כפתור תידחה על ידי Meta.
-                  </p>
-                  {editing.carousel_cards.map((card, i) => (
-                    <div key={i} style={{ border: "1px solid var(--linen)", borderRadius: 8, padding: "0.75rem", marginBottom: "0.6rem" }}>
-                      <div className="button-row" style={{ marginBottom: "0.4rem" }}>
-                        <strong>כרטיס {i + 1}</strong>
-                        <button type="button" className="btn-link btn-link-danger" onClick={() => removeCard(i)}>
-                          הסרת כרטיס
-                        </button>
+              {editing.header_type === "carousel" && (() => {
+                const cards = editing.carousel_cards;
+                const base = cards[0];
+                const mediaType = base?.header_type ?? "image";
+                const warning = carouselWarning(cards);
+                return (
+                  <div className="field">
+                    <label>כרטיסי הקרוסלה (2–10)</label>
+
+                    {/* Step 1 — bulk media: the fastest way to get all cards in one go */}
+                    <div className="carousel-bulk">
+                      <div className="carousel-bulk-text">
+                        <strong>{cards.length === 0 ? "התחילו מבחירת תמונות" : "הוספת כרטיסים מקבצים"}</strong>
+                        <span className="muted">
+                          בחרו כמה {mediaType === "video" ? "סרטונים" : "תמונות"} בבת אחת — כל קובץ הופך לכרטיס עם אותו מבנה כפתורים. עד 10.
+                        </span>
                       </div>
-
-                      <select
-                        value={card.header_type}
-                        onChange={(e) => updateCard(i, { header_type: e.target.value as TemplateCarouselCard["header_type"] })}
-                        style={{ marginBottom: "0.4rem" }}
-                      >
-                        <option value="image">תמונה</option>
-                        <option value="video">וידאו</option>
-                      </select>
-
-                      <input
-                        type="file"
-                        accept={card.header_type === "image" ? "image/*" : "video/*"}
-                        disabled={uploadingCardIndex === i}
-                        onChange={(e) => void handleCardFileChange(i, e)}
-                        style={{ marginBottom: "0.3rem" }}
-                      />
-                      {uploadingCardIndex === i && <p className="muted">מעלה...</p>}
-                      <input
-                        className="mono"
-                        value={card.header_sample_media_url}
-                        onChange={(e) => updateCard(i, { header_sample_media_url: e.target.value })}
-                        placeholder="או הדביקו כתובת URL ישירות"
-                        style={{ marginBottom: "0.4rem" }}
-                      />
-
-                      <div className="button-row" style={{ marginBottom: "0.3rem" }}>
-                        {FORMAT_BUTTONS.map((f) => (
+                      <div className="button-row">
+                        <label className="btn btn-sm" style={{ width: "auto", cursor: "pointer" }}>
+                          בחירת קבצים
+                          <input
+                            type="file"
+                            multiple
+                            accept={cards.length === 0 ? "image/*," + CARD_ACCEPT.video : mediaType === "image" ? "image/*" : CARD_ACCEPT.video}
+                            onChange={(e) => void handleBulkCardFiles(e)}
+                            style={{ display: "none" }}
+                            disabled={cards.length >= 10 && cards.every((c) => c.header_sample_media_url)}
+                          />
+                        </label>
+                        {cards.length === 0 && (
                           <button
-                            key={f.marker}
                             type="button"
                             className="btn-link"
-                            title={f.title}
-                            style={f.style}
-                            onClick={() =>
-                              wrapSelection(cardTextareaRefs.current[i] ?? null, card.body_text ?? "", (next) => updateCard(i, { body_text: next }), f.marker)
-                            }
+                            onClick={() => {
+                              addCard();
+                              addCard();
+                            }}
                           >
-                            {f.label}
+                            או צרו 2 כרטיסים ריקים
                           </button>
-                        ))}
+                        )}
                       </div>
-                      <textarea
-                        ref={(el) => {
-                          cardTextareaRefs.current[i] = el;
-                        }}
-                        rows={2}
-                        value={card.body_text ?? ""}
-                        onChange={(e) => updateCard(i, { body_text: e.target.value })}
-                        placeholder="טקסט הכרטיס (אופציונלי — אם כרטיס אחד מקבל טקסט, כולם חייבים)"
-                        style={{ marginBottom: "0.3rem" }}
-                      />
-                      <div className="chip-row" style={{ marginBottom: "0.4rem" }}>
-                        {SUPPORTED_VARIABLES.map((v) => (
-                          <button
-                            key={v.key}
-                            type="button"
-                            className="chip"
-                            onClick={() =>
-                              insertVariable(cardTextareaRefs.current[i] ?? null, card.body_text ?? "", (next) => updateCard(i, { body_text: next }), v.key)
-                            }
-                          >
-                            + {v.label}
-                          </button>
-                        ))}
-                      </div>
-
-                      {card.buttons.map((b, bi) => (
-                        <div key={bi} className="button-row">
-                          <select value={b.type} onChange={(e) => updateCardButton(i, bi, { type: e.target.value as TemplateButton["type"] })}>
-                            {(Object.keys(BUTTON_TYPE_LABEL) as TemplateButton["type"][]).map((bt) => (
-                              <option key={bt} value={bt}>
-                                {BUTTON_TYPE_LABEL[bt]}
-                              </option>
-                            ))}
-                          </select>
-                          <input placeholder="כיתוב" value={b.text} onChange={(e) => updateCardButton(i, bi, { text: e.target.value })} />
-                          {b.type !== "quick_reply" && (
-                            <input
-                              placeholder={b.type === "url" ? "https://..." : "מספר טלפון"}
-                              value={b.value}
-                              onChange={(e) => updateCardButton(i, bi, { value: e.target.value })}
-                            />
-                          )}
-                          <button type="button" className="btn-link btn-link-danger" onClick={() => removeCardButton(i, bi)}>
-                            ✕
-                          </button>
-                        </div>
-                      ))}
-                      {card.buttons.length < 2 && (
-                        <button type="button" className="btn-link" onClick={() => addCardButton(i)}>
-                          + הוספת כפתור לכרטיס (עד 2)
-                        </button>
-                      )}
                     </div>
-                  ))}
-                  {editing.carousel_cards.length < 10 && (
-                    <button type="button" className="btn-link" onClick={addCard}>
-                      + הוספת כרטיס
-                    </button>
-                  )}
-                  {carouselWarning(editing.carousel_cards) && (
-                    <p className="muted" style={{ color: "var(--danger-500)" }}>
-                      {carouselWarning(editing.carousel_cards)}
-                    </p>
-                  )}
-                </div>
-              )}
+
+                    {/* Step 2 — structure shared by every card (Meta requires it identical) */}
+                    {base && (
+                      <div className="carousel-shared">
+                        <div className="carousel-shared-title">מבנה משותף — חל על כל הכרטיסים</div>
+                        <div className="button-row" style={{ marginBottom: "0.5rem" }}>
+                          <span className="muted">סוג מדיה:</span>
+                          {(["image", "video"] as const).map((t) => (
+                            <button
+                              key={t}
+                              type="button"
+                              className={`chip ${mediaType === t ? "chip-selected" : ""}`}
+                              onClick={() => setSharedMediaType(t)}
+                            >
+                              {t === "image" ? "תמונה" : "וידאו"}
+                            </button>
+                          ))}
+                        </div>
+
+                        <label className="carousel-lock">
+                          <input
+                            type="checkbox"
+                            checked={!cardButtonsUnlocked}
+                            onChange={(e) => setButtonsLock(!e.target.checked)}
+                          />
+                          <span>
+                            <strong>כפתורים זהים בכל הכרטיסים</strong>
+                            <span className="muted">
+                              {cardButtonsUnlocked
+                                ? " — כבוי: לכל כרטיס כיתוב/קישור משלו. סוג וסדר הכפתורים נשארים זהים (חובה של Meta). Meta לא מתעדת במפורש אם כיתוב/קישור שונה מאושר — מומלץ להגיש תבנית בדיקה."
+                                : " — מומלץ. המבנה שמופיע בדוגמאות של Meta."}
+                            </span>
+                          </span>
+                        </label>
+                        <div className="muted" style={{ marginBottom: "0.3rem" }}>
+                          כפתורים (1–2){cardButtonsUnlocked ? ". שינוי כאן יתעדכן בכרטיסים שלא שיניתם בהם ידנית." : " — חלים על כל הכרטיסים."}
+                        </div>
+                        {base.buttons.map((b, slot) => (
+                          <div key={slot} className="button-row">
+                            <select value={b.type} onChange={(e) => updateSharedButton(slot, { type: e.target.value as TemplateButton["type"] })}>
+                              {(Object.keys(BUTTON_TYPE_LABEL) as TemplateButton["type"][]).map((bt) => (
+                                <option key={bt} value={bt}>
+                                  {BUTTON_TYPE_LABEL[bt]}
+                                </option>
+                              ))}
+                            </select>
+                            <input
+                              placeholder="כיתוב הכפתור"
+                              maxLength={BUTTON_TEXT_MAX}
+                              value={b.text}
+                              onChange={(e) => updateSharedButton(slot, { text: e.target.value })}
+                            />
+                            {b.type !== "quick_reply" && (
+                              <input
+                                placeholder={b.type === "url" ? "https://..." : "מספר טלפון"}
+                                value={b.value}
+                                onChange={(e) => updateSharedButton(slot, { value: e.target.value })}
+                              />
+                            )}
+                            {base.buttons.length > 1 && (
+                              <button type="button" className="btn-link btn-link-danger" onClick={() => removeSharedButton(slot)}>
+                                ✕
+                              </button>
+                            )}
+                          </div>
+                        ))}
+                        {base.buttons.length === 0 && (
+                          <p className="muted" style={{ color: "var(--danger-500)" }}>Meta מחייבת לפחות כפתור אחד בכל כרטיס.</p>
+                        )}
+                        {base.buttons.length < 2 && (
+                          <button type="button" className="btn-link" onClick={addSharedButton}>
+                            + {base.buttons.length === 0 ? "הוספת כפתור" : "כפתור שני"} לכל הכרטיסים
+                          </button>
+                        )}
+                      </div>
+                    )}
+
+                    {/* Step 3 — per-card content: only what may actually differ */}
+                    {cards.length > 0 && (
+                      <div className="carousel-editor-grid">
+                        {cards.map((card, i) => {
+                          const len = (card.body_text ?? "").length;
+                          return (
+                            <div key={i} className="carousel-editor-card">
+                              <div className="carousel-editor-card-head">
+                                <strong>{i + 1}</strong>
+                                <div className="button-row" style={{ gap: "0.15rem" }}>
+                                  <button type="button" className="btn-link" title="הזזה ימינה" disabled={i === 0} onClick={() => moveCard(i, -1)}>
+                                    →
+                                  </button>
+                                  <button type="button" className="btn-link" title="הזזה שמאלה" disabled={i === cards.length - 1} onClick={() => moveCard(i, 1)}>
+                                    ←
+                                  </button>
+                                  <button type="button" className="btn-link" title="שכפול" disabled={cards.length >= 10} onClick={() => duplicateCard(i)}>
+                                    ⧉
+                                  </button>
+                                  <button type="button" className="btn-link btn-link-danger" title="מחיקת כרטיס" onClick={() => removeCard(i)}>
+                                    ✕
+                                  </button>
+                                </div>
+                              </div>
+
+                              <label className="carousel-editor-media">
+                                {card.header_sample_media_url ? (
+                                  card.header_type === "video" ? (
+                                    <video src={card.header_sample_media_url} muted />
+                                  ) : (
+                                    <img src={card.header_sample_media_url} alt="" />
+                                  )
+                                ) : (
+                                  <span>+ {card.header_type === "video" ? "וידאו" : "תמונה"}</span>
+                                )}
+                                {uploadingCards.has(i) && <span className="carousel-editor-uploading">מעלה...</span>}
+                                <input
+                                  type="file"
+                                  accept={card.header_type === "image" ? "image/*" : CARD_ACCEPT.video}
+                                  disabled={uploadingCards.has(i)}
+                                  onChange={(e) => void handleCardFileChange(i, e)}
+                                  style={{ display: "none" }}
+                                />
+                              </label>
+
+                              <textarea
+                                ref={(el) => {
+                                  cardTextareaRefs.current[i] = el;
+                                }}
+                                rows={3}
+                                value={card.body_text ?? ""}
+                                onChange={(e) => updateCard(i, { body_text: e.target.value })}
+                                placeholder="טקסט הכרטיס"
+                              />
+                              <div className="button-row" style={{ justifyContent: "space-between", marginBottom: "0.3rem" }}>
+                                <div className="button-row" style={{ gap: "0.15rem" }}>
+                                  {FORMAT_BUTTONS.slice(0, 2).map((f) => (
+                                    <button
+                                      key={f.marker}
+                                      type="button"
+                                      className="btn-link"
+                                      title={f.title}
+                                      style={f.style}
+                                      onClick={() =>
+                                        wrapSelection(cardTextareaRefs.current[i] ?? null, card.body_text ?? "", (next) => updateCard(i, { body_text: next }), f.marker)
+                                      }
+                                    >
+                                      {f.label}
+                                    </button>
+                                  ))}
+                                  <select
+                                    value=""
+                                    title="הוספת משתנה"
+                                    onChange={(e) => {
+                                      if (e.target.value)
+                                        insertVariable(cardTextareaRefs.current[i] ?? null, card.body_text ?? "", (next) => updateCard(i, { body_text: next }), e.target.value);
+                                    }}
+                                    style={{ width: "auto", padding: "0 0.3rem" }}
+                                  >
+                                    <option value="">+ משתנה</option>
+                                    {SUPPORTED_VARIABLES.map((v) => (
+                                      <option key={v.key} value={v.key}>
+                                        {v.label}
+                                      </option>
+                                    ))}
+                                  </select>
+                                </div>
+                                <span className="muted" style={{ color: len > CARD_BODY_MAX ? "var(--danger-500)" : undefined }}>
+                                  {len}/{CARD_BODY_MAX}
+                                </span>
+                              </div>
+
+                              {cardButtonsUnlocked && card.buttons.map((b, slot) => {
+                                const shared = base.buttons[slot];
+                                const custom = i > 0 && shared && (b.text !== shared.text || b.value !== shared.value);
+                                return (
+                                  <div key={slot} className="carousel-editor-btn">
+                                    <input
+                                      maxLength={BUTTON_TEXT_MAX}
+                                      value={b.text}
+                                      onChange={(e) => updateCardButton(i, slot, { text: e.target.value })}
+                                      title={BUTTON_TYPE_LABEL[b.type]}
+                                    />
+                                    {b.type !== "quick_reply" && (
+                                      <input
+                                        className="mono"
+                                        value={b.value}
+                                        placeholder={b.type === "url" ? "https://..." : "טלפון"}
+                                        onChange={(e) => updateCardButton(i, slot, { value: e.target.value })}
+                                      />
+                                    )}
+                                    {custom && (
+                                      <button
+                                        type="button"
+                                        className="btn-link"
+                                        title="חזרה לערך המשותף"
+                                        onClick={() => updateCardButton(i, slot, { text: shared.text, value: shared.value })}
+                                      >
+                                        ↺
+                                      </button>
+                                    )}
+                                  </div>
+                                );
+                              })}
+                              {!cardButtonsUnlocked && card.buttons.length > 0 && (
+                                <div className="chip-row">
+                                  {card.buttons.map((b, slot) => (
+                                    <span key={slot} className="chip chip-static chip-sm">
+                                      {b.text || "(ללא כיתוב)"}
+                                    </span>
+                                  ))}
+                                </div>
+                              )}
+                            </div>
+                          );
+                        })}
+                        {cards.length < 10 && (
+                          <button type="button" className="carousel-editor-add" onClick={addCard}>
+                            + כרטיס
+                          </button>
+                        )}
+                      </div>
+                    )}
+
+                    {cards.length > 1 && (cards[0].body_text ?? "").trim() && cards.some((c) => !(c.body_text ?? "").trim()) && (
+                      <button type="button" className="btn-link" onClick={fillEmptyCardTexts}>
+                        העתקת הטקסט של כרטיס 1 לכל הכרטיסים הריקים
+                      </button>
+                    )}
+
+                    {warning && (
+                      <p className="muted" style={{ color: "var(--danger-500)" }}>
+                        {warning}
+                      </p>
+                    )}
+                  </div>
+                );
+              })()}
 
               <div className="field">
                 <label>גוף ההודעה</label>
@@ -1234,8 +1590,8 @@ export default function BroadcastTemplates() {
               </div>
               )}
 
-              <button className="btn" type="submit" disabled={saving || uploading || uploadingCardIndex !== null}>
-                {saving ? "שומר..." : uploading || uploadingCardIndex !== null ? "ממתין לסיום ההעלאה..." : "שמירה"}
+              <button className="btn" type="submit" disabled={saving || uploading || uploadingCards.size > 0}>
+                {saving ? "שומר..." : uploading || uploadingCards.size > 0 ? "ממתין לסיום ההעלאה..." : "שמירה"}
               </button>
             </form>
 
