@@ -720,6 +720,7 @@ tbody tr.row-urgent:hover {
 
 .pill-status-rejected,
 .pill-status-cancelled,
+.pill-status-blocked,
 .pill-status-failed {
   background: var(--danger-50);
   color: var(--danger-500);
@@ -1818,3 +1819,11 @@ tbody tr.row-urgent:hover {
   cursor: pointer;
 }
 .carousel-lock input { width: auto; margin-top: 0.2rem; }
+
+.batch-status-reason {
+  margin-top: 0.3rem;
+  max-width: 28rem;
+  font-size: 0.8rem;
+  line-height: 1.4;
+  white-space: normal;
+}

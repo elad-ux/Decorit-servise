@@ -92,7 +92,10 @@ export interface BroadcastBatch {
   filter_categories: string[] | null;
   target_count: number | null;
   scheduled_for: string | null;
-  status: "scheduled" | "sending" | "completed" | "cancelled";
+  /** blocked = rejected by the server before queuing (see status_reason). */
+  status: "scheduled" | "sending" | "completed" | "cancelled" | "blocked";
+  /** Human-readable reason the campaign did not go out (set with status=blocked). */
+  status_reason?: string | null;
   created_by: string | null;
   created_at: string;
   started_at: string | null;
@@ -430,7 +433,7 @@ export interface CreateBatchInput {
 export function createBatch(
   sessionToken: string,
   input: CreateBatchInput,
-): Promise<{ queued: number; note: string }> {
+): Promise<{ queued: number; note: string; blocked?: boolean }> {
   return send(sessionToken, "create_batch", input);
 }
 
