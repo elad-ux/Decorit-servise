@@ -51,6 +51,13 @@ const MODULES: ModuleCard[] = [
     to: "/cutting",
     available: true,
   },
+  {
+    title: "ניהול רכבים",
+    description: "רמזור טסטים וביטוחים, רכבים מושבתים",
+    requiredFeatureKeys: ["fleet.view", "fleet.manage"],
+    to: "/fleet",
+    available: true,
+  },
 ];
 
 const ADMIN_MODULES: ModuleCard[] = [

@@ -12,6 +12,7 @@ import Permissions from "./pages/Permissions";
 import ActivityLog from "./pages/ActivityLog";
 import Containers from "./pages/Containers";
 import ContainerDetail from "./pages/ContainerDetail";
+import Fleet from "./pages/Fleet";
 import StationOnlyGate from "./components/StationOnlyGate";
 import CuttingLayout from "./components/CuttingLayout";
 import CuttingBoard from "./pages/cutting/Board";
@@ -35,6 +36,7 @@ export default function App() {
           <Route path="/" element={<Hub />} />
           <Route path="/containers" element={<Containers />} />
           <Route path="/containers/:id" element={<ContainerDetail />} />
+          <Route path="/fleet" element={<Fleet />} />
           <Route path="/users" element={<Users />} />
           <Route path="/permissions" element={<Permissions />} />
           <Route path="/activity-log" element={<ActivityLog />} />
