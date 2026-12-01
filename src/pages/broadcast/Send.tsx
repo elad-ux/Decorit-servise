@@ -45,6 +45,7 @@ const BATCH_STATUS_LABEL: Record<string, string> = {
   sending: "בשליחה",
   completed: "הושלם",
   cancelled: "בוטל",
+  blocked: "לא יצא",
   created: "נוצר",
 };
 
@@ -202,7 +203,12 @@ export default function BroadcastSend() {
         scheduled_for: scheduledFor || undefined,
         campaign_media_url: needsMedia ? campaignMediaUrl : undefined,
       });
-      setNotice(`${res.queued} הודעות נכנסו לתור. ${res.note}`);
+      if (res.blocked) {
+        // Server refused to queue it (e.g. carousel scheduled >30 days ahead); the campaign row is kept with the reason.
+        setError(res.note);
+      } else {
+        setNotice(`${res.queued} הודעות נכנסו לתור. ${res.note}`);
+      }
       setTargetCount(null);
       setCampaignMediaUrl("");
       await load();
@@ -363,6 +369,9 @@ export default function BroadcastSend() {
                 <tr key={b.id}>
                   <td>
                     <span className={`pill pill-status-${b.status}`}>{BATCH_STATUS_LABEL[b.status] ?? b.status}</span>
+                    {b.status_reason && (
+                      <div className="muted batch-status-reason">{b.status_reason}</div>
+                    )}
                   </td>
                   <td>{b.target_count ?? "—"}</td>
                   <td>{b.scheduled_for ? new Date(b.scheduled_for).toLocaleString("he-IL") : "מיידי"}</td>
