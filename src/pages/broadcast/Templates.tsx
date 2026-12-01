@@ -57,6 +57,10 @@ const EMPTY_FORM: FormState = {
 const EMPTY_CAROUSEL_CARD: TemplateCarouselCard = { header_type: "image", header_sample_media_url: "", body_text: "", buttons: [] };
 const DEFAULT_CARD_BUTTON: TemplateButton = { type: "quick_reply", text: "מעוניין/ת", value: "" };
 const CARD_BODY_MAX = 160;
+/** Meta Cloud API supported media types (Supported Media Types): image = JPEG/PNG, video = MP4/3GPP (H.264 + AAC). */
+const META_IMAGE_TYPES = ["image/jpeg", "image/png"];
+const META_VIDEO_TYPES = ["video/mp4", "video/3gpp"];
+const CARD_ACCEPT = { image: META_IMAGE_TYPES.join(","), video: META_VIDEO_TYPES.join(",") } as const;
 const BUTTON_TEXT_MAX = 25;
 
 const STATUS_LABEL: Record<BroadcastTemplate["status"], string> = {
@@ -453,7 +457,7 @@ export default function BroadcastTemplates() {
       await upsertTemplate(sessionToken, {
         id: editing.id,
         name: editing.name,
-        category: editing.category || undefined,
+        category: editing.header_type === "carousel" ? "marketing" : editing.category || undefined,
         language: editing.language,
         header_type: editing.header_type,
         header_text: editing.header_type === "text" ? editing.header_text || undefined : undefined,
@@ -628,7 +632,7 @@ export default function BroadcastTemplates() {
     setEditing({
       ...editing,
       body_text: aiSuggestion.suggested_text ?? editing.body_text,
-      category: aiSuggestion.category,
+      category: editing.header_type === "carousel" ? "marketing" : aiSuggestion.category,
     });
     setAiSuggestion(null);
   }
@@ -764,9 +768,27 @@ export default function BroadcastTemplates() {
   async function uploadCardFile(cardIndex: number, file: File, mediaType: TemplateCarouselCard["header_type"]) {
     const limit = META_MEDIA_LIMITS[mediaType];
     let toUpload: File = file;
+    if (mediaType === "video" && !META_VIDEO_TYPES.includes(file.type)) {
+      setError(`${file.name}: Meta מקבלת וידאו רק בפורמט MP4 או 3GPP.`);
+      return;
+    }
     if (mediaType === "image") {
       const compressionTarget = Math.min(limit.bytes, UPLOAD_TRANSPORT_SAFE_IMAGE_BYTES);
-      if (file.size > compressionTarget) toUpload = await compressImageIfNeeded(file, compressionTarget);
+      if (!META_IMAGE_TYPES.includes(file.type)) {
+        // WebP/HEIC/etc. aren't accepted by Meta — re-encode to JPEG (forcing a pass with a 1-byte-smaller budget triggers the encoder).
+        try {
+          toUpload = await compressImageIfNeeded(file, Math.min(compressionTarget, file.size - 1));
+        } catch {
+          setError(`${file.name}: לא ניתן להמיר את התמונה ל-JPEG — Meta מקבלת רק JPEG או PNG.`);
+          return;
+        }
+        if (!META_IMAGE_TYPES.includes(toUpload.type)) {
+          setError(`${file.name}: לא ניתן להמיר את התמונה ל-JPEG — Meta מקבלת רק JPEG או PNG.`);
+          return;
+        }
+      } else if (file.size > compressionTarget) {
+        toUpload = await compressImageIfNeeded(file, compressionTarget);
+      }
     }
     if (toUpload.size > limit.bytes) {
       setError(`${file.name}: הקובץ גדול מדי (${(toUpload.size / 1024 / 1024).toFixed(1)}MB) — Meta מגבילה ${mediaType === "image" ? "תמונה" : "וידאו"} עד ${limit.label}.`);
@@ -1034,7 +1056,11 @@ export default function BroadcastTemplates() {
               </div>
               <div className="field">
                 <label>קטגוריית התבנית (לפי Meta)</label>
-                <select value={editing.category} onChange={(e) => setEditing({ ...editing, category: e.target.value })}>
+                <select
+                  value={editing.header_type === "carousel" ? "marketing" : editing.category}
+                  disabled={editing.header_type === "carousel"}
+                  onChange={(e) => setEditing({ ...editing, category: e.target.value })}
+                >
                   {Object.entries(TEMPLATE_CATEGORY_LABEL).map(([value, label]) => (
                     <option key={value} value={value}>
                       {label}
@@ -1047,7 +1073,11 @@ export default function BroadcastTemplates() {
                 <label>כותרת (Header)</label>
                 <select
                   value={editing.header_type}
-                  onChange={(e) => setEditing({ ...editing, header_type: e.target.value as HeaderType })}
+                  onChange={(e) => {
+                    const ht = e.target.value as HeaderType;
+                    // Meta: carousel templates exist only in the MARKETING category.
+                    setEditing({ ...editing, header_type: ht, category: ht === "carousel" ? "marketing" : editing.category });
+                  }}
                 >
                   {(Object.keys(HEADER_TYPE_LABEL) as HeaderType[]).map((ht) => (
                     <option key={ht} value={ht}>
@@ -1116,7 +1146,7 @@ export default function BroadcastTemplates() {
                           <input
                             type="file"
                             multiple
-                            accept={cards.length === 0 ? "image/*,video/*" : mediaType === "image" ? "image/*" : "video/*"}
+                            accept={cards.length === 0 ? "image/*," + CARD_ACCEPT.video : mediaType === "image" ? "image/*" : CARD_ACCEPT.video}
                             onChange={(e) => void handleBulkCardFiles(e)}
                             style={{ display: "none" }}
                             disabled={cards.length >= 10 && cards.every((c) => c.header_sample_media_url)}
@@ -1236,7 +1266,7 @@ export default function BroadcastTemplates() {
                                 {uploadingCards.has(i) && <span className="carousel-editor-uploading">מעלה...</span>}
                                 <input
                                   type="file"
-                                  accept={card.header_type === "image" ? "image/*" : "video/*"}
+                                  accept={card.header_type === "image" ? "image/*" : CARD_ACCEPT.video}
                                   disabled={uploadingCards.has(i)}
                                   onChange={(e) => void handleCardFileChange(i, e)}
                                   style={{ display: "none" }}
