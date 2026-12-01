@@ -208,6 +208,13 @@ function templateToPreviewForm(t: BroadcastTemplate): FormState {
   };
 }
 
+/** True if any card's button caption/link differs from card 1's. */
+function cardButtonsDiffer(cards: TemplateCarouselCard[]): boolean {
+  const base = cards[0];
+  if (!base) return false;
+  return cards.some((c) => c.buttons.some((b, k) => b.text !== base.buttons[k]?.text || b.value !== base.buttons[k]?.value));
+}
+
 function carouselWarning(cards: TemplateCarouselCard[]): string | null {
   if (cards.length === 0) return null;
   if (cards.length < 2) return "קרוסלה דורשת לפחות 2 כרטיסים.";
@@ -386,6 +393,13 @@ export default function BroadcastTemplates() {
   const [busyId, setBusyId] = useState<string | null>(null);
   const [uploading, setUploading] = useState(false);
   const [uploadingCards, setUploadingCards] = useState<Set<number>>(new Set());
+  /**
+   * Carousel button uniformity lock. Locked (default) = every card has exactly
+   * card 1's button captions/links — the shape Meta's docs show and that's
+   * known to pass review. Unlocked = each card may have its own caption/link
+   * (types and order stay identical, which Meta does require).
+   */
+  const [cardButtonsUnlocked, setCardButtonsUnlocked] = useState(false);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [aiSuggesting, setAiSuggesting] = useState(false);
   const [aiSuggestion, setAiSuggestion] = useState<AiContentSuggestion | null>(null);
@@ -395,6 +409,14 @@ export default function BroadcastTemplates() {
   const cardTextareaRefs = useRef<Record<number, HTMLTextAreaElement | null>>({});
 
   const selected = templates.find((t) => t.id === selectedId) ?? null;
+
+  const editorOpen = editing !== null;
+  useEffect(() => {
+    if (!editing || editing.header_type !== "carousel") return;
+    setCardButtonsUnlocked(cardButtonsDiffer(editing.carousel_cards));
+    // Only when an editor session opens or switches to carousel — not on every keystroke.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [editorOpen, editing?.id, editing?.header_type]);
 
   function openEdit(t: BroadcastTemplate) {
     setEditing({
@@ -729,8 +751,9 @@ export default function BroadcastTemplates() {
           if (patch.type === "quick_reply") nb.value = "";
           else if (patch.type !== b.type) nb.value = "";
         }
-        if (patch.text !== undefined && (b.text === old.text || c === cards[0])) nb.text = patch.text;
-        if (patch.value !== undefined && (b.value === old.value || c === cards[0])) nb.value = patch.value;
+        const force = !cardButtonsUnlocked || c === cards[0];
+        if (patch.text !== undefined && (force || b.text === old.text)) nb.text = patch.text;
+        if (patch.value !== undefined && (force || b.value === old.value)) nb.value = patch.value;
         return { ...c, buttons: c.buttons.map((x, k) => (k === slot ? nb : x)) };
       });
     });
@@ -754,6 +777,19 @@ export default function BroadcastTemplates() {
         idx === cardIndex ? { ...c, buttons: c.buttons.map((b, k) => (k === slot ? { ...b, ...patch } : b)) } : c,
       ),
     );
+  }
+
+  function setButtonsLock(unlocked: boolean) {
+    if (!editing) return;
+    if (!unlocked && cardButtonsDiffer(editing.carousel_cards)) {
+      if (!confirm("נעילת אחידות תחליף את הכיתוב והקישור בכל הכרטיסים לאלה של כרטיס 1. להמשיך?")) return;
+      setCards((cards) => {
+        const base = cards[0];
+        if (!base) return cards;
+        return cards.map((c) => ({ ...c, buttons: c.buttons.map((b, k) => ({ ...b, text: base.buttons[k]?.text ?? b.text, value: base.buttons[k]?.value ?? b.value })) }));
+      });
+    }
+    setCardButtonsUnlocked(unlocked);
   }
 
   /** Copies card 1's text to every card that's still empty. */
@@ -1185,8 +1221,23 @@ export default function BroadcastTemplates() {
                           ))}
                         </div>
 
+                        <label className="carousel-lock">
+                          <input
+                            type="checkbox"
+                            checked={!cardButtonsUnlocked}
+                            onChange={(e) => setButtonsLock(!e.target.checked)}
+                          />
+                          <span>
+                            <strong>כפתורים זהים בכל הכרטיסים</strong>
+                            <span className="muted">
+                              {cardButtonsUnlocked
+                                ? " — כבוי: לכל כרטיס כיתוב/קישור משלו. סוג וסדר הכפתורים נשארים זהים (חובה של Meta). Meta לא מתעדת במפורש אם כיתוב/קישור שונה מאושר — מומלץ להגיש תבנית בדיקה."
+                                : " — מומלץ. המבנה שמופיע בדוגמאות של Meta."}
+                            </span>
+                          </span>
+                        </label>
                         <div className="muted" style={{ marginBottom: "0.3rem" }}>
-                          כפתורים (1–2). כיתוב וקישור שתשנו כאן יתעדכנו בכל הכרטיסים, חוץ מכרטיסים שבהם שיניתם ידנית.
+                          כפתורים (1–2){cardButtonsUnlocked ? ". שינוי כאן יתעדכן בכרטיסים שלא שיניתם בהם ידנית." : " — חלים על כל הכרטיסים."}
                         </div>
                         {base.buttons.map((b, slot) => (
                           <div key={slot} className="button-row">
@@ -1320,7 +1371,7 @@ export default function BroadcastTemplates() {
                                 </span>
                               </div>
 
-                              {card.buttons.map((b, slot) => {
+                              {cardButtonsUnlocked && card.buttons.map((b, slot) => {
                                 const shared = base.buttons[slot];
                                 const custom = i > 0 && shared && (b.text !== shared.text || b.value !== shared.value);
                                 return (
@@ -1352,6 +1403,15 @@ export default function BroadcastTemplates() {
                                   </div>
                                 );
                               })}
+                              {!cardButtonsUnlocked && card.buttons.length > 0 && (
+                                <div className="chip-row">
+                                  {card.buttons.map((b, slot) => (
+                                    <span key={slot} className="chip chip-static chip-sm">
+                                      {b.text || "(ללא כיתוב)"}
+                                    </span>
+                                  ))}
+                                </div>
+                              )}
                             </div>
                           );
                         })}

@@ -1809,3 +1809,12 @@ tbody tr.row-urgent:hover {
   cursor: pointer;
   font-size: 1rem;
 }
+
+.carousel-lock {
+  display: flex;
+  gap: 0.5rem;
+  align-items: flex-start;
+  margin-bottom: 0.6rem;
+  cursor: pointer;
+}
+.carousel-lock input { width: auto; margin-top: 0.2rem; }
