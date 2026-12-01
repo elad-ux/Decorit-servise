@@ -1737,3 +1737,75 @@ tbody tr.row-urgent:hover {
 }
 .fleet-doc-old { opacity: 0.6; }
 .fleet-doc-head { display: flex; flex-wrap: wrap; align-items: center; gap: 0.3rem 0.75rem; }
+
+/* ---- Carousel unified builder (template editor) ---- */
+.carousel-bulk {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.6rem;
+  border: 1px dashed var(--taupe-500);
+  border-radius: var(--radius-md);
+  padding: 0.75rem;
+  margin-bottom: 0.75rem;
+  background: var(--sand);
+}
+.carousel-bulk-text { display: flex; flex-direction: column; gap: 0.15rem; }
+.carousel-shared {
+  border: 1px solid var(--linen);
+  border-radius: var(--radius-md);
+  padding: 0.75rem;
+  margin-bottom: 0.75rem;
+}
+.carousel-shared-title { font-weight: 700; margin-bottom: 0.5rem; }
+.carousel-editor-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
+  gap: 0.6rem;
+  margin-bottom: 0.5rem;
+}
+.carousel-editor-card {
+  border: 1px solid var(--linen);
+  border-radius: var(--radius-md);
+  padding: 0.5rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.3rem;
+  background: #fff;
+}
+.carousel-editor-card-head { display: flex; justify-content: space-between; align-items: center; }
+.carousel-editor-media {
+  position: relative;
+  height: 110px;
+  border-radius: var(--radius-md);
+  background: var(--sand);
+  color: var(--taupe-500);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  cursor: pointer;
+}
+.carousel-editor-media img,
+.carousel-editor-media video { width: 100%; height: 100%; object-fit: cover; }
+.carousel-editor-uploading {
+  position: absolute;
+  inset: auto 0 0 0;
+  background: rgba(0, 0, 0, 0.55);
+  color: #fff;
+  font-size: 0.8rem;
+  text-align: center;
+  padding: 0.15rem;
+}
+.carousel-editor-btn { display: flex; gap: 0.25rem; align-items: center; }
+.carousel-editor-btn input { flex: 1; min-width: 0; }
+.carousel-editor-add {
+  border: 1px dashed var(--taupe-500);
+  border-radius: var(--radius-md);
+  background: transparent;
+  color: var(--taupe-500);
+  min-height: 120px;
+  cursor: pointer;
+  font-size: 1rem;
+}
