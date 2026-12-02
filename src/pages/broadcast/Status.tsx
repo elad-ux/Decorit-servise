@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useAuth } from "../../lib/auth";
 import { ApiError } from "../../lib/api";
 import {
@@ -12,6 +12,7 @@ import {
   setReplyTags,
   listConversation,
   sendReply,
+  setContactActive,
 } from "../../lib/broadcast";
 import { parseWaError } from "../../lib/waErrors";
 
@@ -36,6 +37,30 @@ const REPLY_TAG_OPTIONS = ["חשוב", "המשך טיפול"];
 function hasReply(s: BroadcastSendRow): boolean {
   return !!s.reply_text || !!s.button_clicked;
 }
+
+/** Same definition the server-side summary uses for "השיבו" (replied_at), plus rows whose reply text arrived without a timestamp. */
+function didReply(s: BroadcastSendRow): boolean {
+  return !!s.replied_at || hasReply(s);
+}
+
+const STATUS_FILTER_ORDER: BroadcastSendRow["status"][] = ["queued", "sent", "delivered", "read", "failed", "skipped_optout", "cancelled"];
+
+type ReplyFilter = "all" | "replied" | "not_replied" | "unseen";
+
+const REPLY_FILTER_LABEL: Record<ReplyFilter, string> = {
+  all: "הכל",
+  replied: "השיבו",
+  not_replied: "לא השיבו",
+  unseen: "תשובה חדשה שלא נצפתה",
+};
+
+type ContactFilter = "all" | "active" | "inactive";
+
+const CONTACT_FILTER_LABEL: Record<ContactFilter, string> = {
+  all: "הכל",
+  active: "פעילים",
+  inactive: "לא פעילים",
+};
 
 function documentFileName(url: string): string {
   try {
@@ -105,6 +130,11 @@ export default function BroadcastStatus() {
   const [replyError, setReplyError] = useState<string | null>(null);
   const batchIdRef = useRef(batchId);
   batchIdRef.current = batchId;
+  const [search, setSearch] = useState("");
+  const [statusFilter, setStatusFilter] = useState<BroadcastSendRow["status"][]>([]);
+  const [replyFilter, setReplyFilter] = useState<ReplyFilter>("all");
+  const [contactFilter, setContactFilter] = useState<ContactFilter>("all");
+  const [activeUpdating, setActiveUpdating] = useState(false);
   const [sortKey, setSortKey] = useState<SortKey>("sent_at");
   const [sortDir, setSortDir] = useState<"asc" | "desc">("desc");
 
@@ -224,6 +254,48 @@ export default function BroadcastStatus() {
     return () => window.removeEventListener("keydown", onKey);
   }, []);
 
+  function toggleStatusFilter(st: BroadcastSendRow["status"]) {
+    setStatusFilter((prev) => (prev.includes(st) ? prev.filter((x) => x !== st) : [...prev, st]));
+  }
+
+  /** Stat tiles double as one-click filters: clicking a tile shows only that status (clicking it again clears it). */
+  function selectOnlyStatus(st: BroadcastSendRow["status"] | null) {
+    setReplyFilter("all");
+    setStatusFilter((prev) => (st === null || (prev.length === 1 && prev[0] === st) ? [] : [st]));
+  }
+
+  function clearFilters() {
+    setSearch("");
+    setStatusFilter([]);
+    setReplyFilter("all");
+    setContactFilter("all");
+  }
+
+  const filtersActive = search.trim() !== "" || statusFilter.length > 0 || replyFilter !== "all" || contactFilter !== "all";
+
+  /**
+   * Pauses / resumes the contact itself (broadcast_contacts.active), the same
+   * flag as the פעיל/לא פעיל toggle on the contacts page. A paused contact is
+   * left out of future campaigns; history and the conversation stay intact.
+   * Applied locally to every row of that contact, so the table and panel
+   * reflect it instantly — the next poll confirms it from the server.
+   */
+  async function handleToggleContactActive(s: BroadcastSendRow) {
+    const next = !s.contact_active;
+    if (!next && !confirm(`להעביר את ${s.business_name} ללא פעיל? הוא לא ייכלל בקמפיינים הבאים (ניתן להחזיר בכל עת).`)) return;
+    setActiveUpdating(true);
+    setError(null);
+    try {
+      await setContactActive(sessionToken, s.contact_id, next);
+      setSends((prev) => prev.map((row) => (row.contact_id === s.contact_id ? { ...row, contact_active: next } : row)));
+      setPanelSend((prev) => (prev && prev.contact_id === s.contact_id ? { ...prev, contact_active: next } : prev));
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : "שגיאה בעדכון סטטוס איש הקשר");
+    } finally {
+      setActiveUpdating(false);
+    }
+  }
+
   async function toggleTag(s: BroadcastSendRow, tag: string) {
     const had = s.reply_tags.includes(tag);
     const nextTags = had ? s.reply_tags.filter((t) => t !== tag) : [...s.reply_tags, tag];
@@ -236,7 +308,38 @@ export default function BroadcastStatus() {
     }
   }
 
-  const sortedSends = [...sends].sort((a, b) => {
+  const filteredSends = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    const qDigits = q.replace(/\D/g, "");
+    return sends.filter((s) => {
+      if (statusFilter.length > 0 && !statusFilter.includes(s.status)) return false;
+      if (replyFilter === "replied" && !didReply(s)) return false;
+      if (replyFilter === "not_replied" && didReply(s)) return false;
+      if (replyFilter === "unseen" && !(hasReply(s) && !s.reply_seen_at)) return false;
+      if (contactFilter === "active" && s.contact_active === false) return false;
+      if (contactFilter === "inactive" && s.contact_active !== false) return false;
+      if (q) {
+        const text = [s.business_name, s.contact_name, s.city, s.template_name, s.reply_text, s.button_clicked, ...(s.reply_tags || [])]
+          .filter(Boolean)
+          .join(" ")
+          .toLowerCase();
+        const phoneDigits = (s.phone || "").replace(/\D/g, "");
+        // Phones are stored as 972…; let "050…" match too.
+        const localPhone = phoneDigits.startsWith("972") ? "0" + phoneDigits.slice(3) : phoneDigits;
+        const phoneHit = qDigits.length >= 3 && (phoneDigits.includes(qDigits) || localPhone.includes(qDigits));
+        if (!text.includes(q) && !phoneHit) return false;
+      }
+      return true;
+    });
+  }, [sends, search, statusFilter, replyFilter, contactFilter]);
+
+  const statusCounts = useMemo(() => {
+    const counts: Partial<Record<BroadcastSendRow["status"], number>> = {};
+    for (const s of sends) counts[s.status] = (counts[s.status] || 0) + 1;
+    return counts;
+  }, [sends]);
+
+  const sortedSends = [...filteredSends].sort((a, b) => {
     function val(s: BroadcastSendRow): string | number {
       switch (sortKey) {
         case "business":
@@ -290,6 +393,18 @@ export default function BroadcastStatus() {
             </option>
           ))}
         </select>
+        <input
+          className="input-inline"
+          placeholder="חיפוש לפי עסק / טלפון / עיר / תוכן תשובה..."
+          value={search}
+          onChange={(e) => setSearch(e.target.value)}
+          style={{ minWidth: "16rem" }}
+        />
+        {filtersActive && (
+          <button type="button" className="btn-link" onClick={clearFilters}>
+            נקה סינון
+          </button>
+        )}
         {refreshing && (
           <span className="muted" style={{ fontSize: ".8rem" }}>
             מתעדכן...
@@ -297,32 +412,76 @@ export default function BroadcastStatus() {
         )}
       </div>
 
+      <div className="status-filters">
+        <div className="status-filter-group">
+          <span className="status-filter-label">סטטוס:</span>
+          <div className="chip-row">
+            {STATUS_FILTER_ORDER.filter((st) => (statusCounts[st] || 0) > 0 || statusFilter.includes(st)).map((st) => {
+              const selected = statusFilter.includes(st);
+              return (
+                <button key={st} type="button" className={`chip${selected ? " chip-selected" : ""}`} onClick={() => toggleStatusFilter(st)}>
+                  {selected ? "✓ " : ""}
+                  {STATUS_LABEL[st]} ({statusCounts[st] || 0})
+                </button>
+              );
+            })}
+          </div>
+        </div>
+        <div className="status-filter-group">
+          <span className="status-filter-label">תשובות:</span>
+          <div className="chip-row">
+            {(Object.keys(REPLY_FILTER_LABEL) as ReplyFilter[]).map((rf) => (
+              <button key={rf} type="button" className={`chip${replyFilter === rf ? " chip-selected" : ""}`} onClick={() => setReplyFilter(rf)}>
+                {REPLY_FILTER_LABEL[rf]}
+              </button>
+            ))}
+          </div>
+        </div>
+        <div className="status-filter-group">
+          <span className="status-filter-label">איש קשר:</span>
+          <div className="chip-row">
+            {(Object.keys(CONTACT_FILTER_LABEL) as ContactFilter[]).map((cf) => (
+              <button key={cf} type="button" className={`chip${contactFilter === cf ? " chip-selected" : ""}`} onClick={() => setContactFilter(cf)}>
+                {CONTACT_FILTER_LABEL[cf]}
+              </button>
+            ))}
+          </div>
+        </div>
+      </div>
+
       {summary && (
         <div className="stat-row">
-          <div className="stat-tile">
+          <button type="button" className={`stat-tile stat-tile-btn${!filtersActive ? " stat-tile-active" : ""}`} onClick={() => clearFilters()}>
             <span className="stat-value">{summary.total}</span>
             <span className="stat-label">סה"כ</span>
-          </div>
-          <div className="stat-tile">
+          </button>
+          <button type="button" className={`stat-tile stat-tile-btn${statusFilter.length === 1 && statusFilter[0] === "queued" && replyFilter === "all" ? " stat-tile-active" : ""}`} onClick={() => selectOnlyStatus("queued")}>
             <span className="stat-value">{summary.queued}</span>
             <span className="stat-label">בתור</span>
-          </div>
-          <div className="stat-tile">
+          </button>
+          <button type="button" className={`stat-tile stat-tile-btn${statusFilter.length === 1 && statusFilter[0] === "delivered" && replyFilter === "all" ? " stat-tile-active" : ""}`} onClick={() => selectOnlyStatus("delivered")}>
             <span className="stat-value">{summary.delivered}</span>
             <span className="stat-label">נמסר</span>
-          </div>
-          <div className="stat-tile">
+          </button>
+          <button type="button" className={`stat-tile stat-tile-btn${statusFilter.length === 1 && statusFilter[0] === "read" && replyFilter === "all" ? " stat-tile-active" : ""}`} onClick={() => selectOnlyStatus("read")}>
             <span className="stat-value">{summary.read}</span>
             <span className="stat-label">נקרא</span>
-          </div>
-          <div className="stat-tile stat-tile-danger">
+          </button>
+          <button type="button" className={`stat-tile stat-tile-btn stat-tile-danger${statusFilter.length === 1 && statusFilter[0] === "failed" && replyFilter === "all" ? " stat-tile-active" : ""}`} onClick={() => selectOnlyStatus("failed")}>
             <span className="stat-value">{summary.failed}</span>
             <span className="stat-label">נכשל</span>
-          </div>
-          <div className="stat-tile">
+          </button>
+          <button
+            type="button"
+            className={`stat-tile stat-tile-btn${replyFilter === "replied" && statusFilter.length === 0 ? " stat-tile-active" : ""}`}
+            onClick={() => {
+              setStatusFilter([]);
+              setReplyFilter((rf) => (rf === "replied" ? "all" : "replied"));
+            }}
+          >
             <span className="stat-value">{summary.replied}</span>
             <span className="stat-label">השיבו</span>
-          </div>
+          </button>
         </div>
       )}
 
@@ -330,6 +489,11 @@ export default function BroadcastStatus() {
         <p className="muted">טוען...</p>
       ) : (
         <div className="table-wrap">
+          {filtersActive && (
+            <p className="muted" style={{ fontSize: ".8rem", margin: "0 0 .4rem" }}>
+              מוצגות {sortedSends.length} מתוך {sends.length} הודעות
+            </p>
+          )}
           <table>
             <thead>
               <tr>
@@ -359,6 +523,11 @@ export default function BroadcastStatus() {
                     <td>
                       {s.business_name}
                       {s.contact_name ? ` (${s.contact_name})` : ""}
+                      {s.contact_active === false && (
+                        <span className="chip chip-static chip-sm" style={{ marginInlineStart: "0.35rem" }}>
+                          לא פעיל
+                        </span>
+                      )}
                     </td>
                     <td className="mono">{s.phone}</td>
                     <td>{s.template_name}</td>
@@ -388,10 +557,10 @@ export default function BroadcastStatus() {
                   </tr>
                 );
               })}
-              {sends.length === 0 && (
+              {sortedSends.length === 0 && (
                 <tr>
                   <td colSpan={9} className="muted" style={{ textAlign: "center", padding: "2rem" }}>
-                    אין הודעות עדיין
+                    {sends.length === 0 ? "אין הודעות עדיין" : "אין הודעות שתואמות לסינון"}
                   </td>
                 </tr>
               )}
@@ -428,6 +597,19 @@ export default function BroadcastStatus() {
                   {panelSend.contact_name ? ` (${panelSend.contact_name})` : ""}
                 </strong>
                 <div className="muted mono" style={{ fontSize: ".85rem", marginTop: "0.2rem" }}>{panelSend.phone}</div>
+                <div style={{ display: "flex", alignItems: "center", gap: "0.5rem", marginTop: "0.5rem", flexWrap: "wrap" }}>
+                  <span className={`pill ${panelSend.contact_active !== false ? "pill-ok" : "pill-off"}`}>
+                    {panelSend.contact_active !== false ? "פעיל" : "לא פעיל"}
+                  </span>
+                  <button
+                    type="button"
+                    className="btn-link"
+                    disabled={activeUpdating}
+                    onClick={() => void handleToggleContactActive(panelSend)}
+                  >
+                    {activeUpdating ? "מעדכן..." : panelSend.contact_active !== false ? "העבר ללא פעיל" : "החזר לפעיל"}
+                  </button>
+                </div>
               </div>
               <button type="button" className="btn-link" onClick={closePanel} aria-label="סגירה">✕</button>
             </div>

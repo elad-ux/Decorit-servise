@@ -1200,6 +1200,42 @@ tbody tr.row-urgent:hover {
   color: var(--danger-500);
 }
 
+.stat-tile-btn {
+  font: inherit;
+  width: 100%;
+  cursor: pointer;
+  transition: border-color 0.15s, box-shadow 0.15s;
+}
+
+.stat-tile-btn:hover {
+  border-color: var(--taupe-500);
+}
+
+.stat-tile-active {
+  border-color: var(--ink);
+  box-shadow: inset 0 0 0 1px var(--ink);
+}
+
+.status-filters {
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+  margin-bottom: 1rem;
+}
+
+.status-filter-group {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+}
+
+.status-filter-label {
+  font-size: 0.8rem;
+  color: var(--taupe-500);
+  min-width: 4.5rem;
+}
+
 @media (max-width: 480px) {
   .broadcast-page {
     padding: 1.25rem 1rem 2rem;

@@ -136,6 +136,8 @@ export interface BroadcastSendRow {
   contact_id: string;
   opted_out: boolean;
   opted_out_at: string | null;
+  /** broadcast_contacts.active — false = paused ("לא פעיל"), not included in future campaigns. */
+  contact_active: boolean;
 }
 
 export interface SendStatusSummary {
