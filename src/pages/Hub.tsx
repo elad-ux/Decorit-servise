@@ -19,6 +19,7 @@ const ROLE_LABEL_OVERRIDES: Record<string, string> = {
   manager: "מנהל",
   warehouse: "מחסן",
   whatsapp: "צוות תפוצות",
+  products: "מנהל תיקי מוצר",
 };
 
 function roleLabel(role: string): string {
@@ -27,7 +28,7 @@ function roleLabel(role: string): string {
 
 const MODULES: ModuleCard[] = [
   { title: "מכולות", description: "מעקב, פרטי מכולה ועדכון סטטוס", requiredFeatureKeys: ["containers"], to: "/containers", available: true },
-  { title: "מוצרים", description: "תיק מוצרים ורגולציה", requiredFeatureKeys: ["products"], available: false },
+  { title: "תיקי מוצר", description: "מפרט, מסמכים, ספקים ורגולציה לכל מוצר", requiredFeatureKeys: ["products.view"], to: "/products", available: true },
   { title: "משתמשים", description: "ניהול צוות המערכת", requiredFeatureKeys: ["users"], to: "/users", available: true },
   {
     title: "תפוצות",
