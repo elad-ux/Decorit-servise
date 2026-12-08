@@ -4,8 +4,8 @@ import { useAuth } from "../../lib/auth";
 import { ApiError } from "../../lib/api";
 import { myPermissions } from "../../lib/permissions";
 import TopBar from "../../components/TopBar";
+import { CategorySelect, useLookups } from "./lookups";
 import {
-  CATEGORIES,
   type ProductDetail as Product,
   type ProductInput,
   applyTemplate,
@@ -28,8 +28,6 @@ import HistorySection from "./HistorySection";
 
 type Tab = "overview" | "route" | "docs" | "suppliers" | "prices" | "history";
 
-const TEMPLATE_CATEGORIES = ["מנועים", "שלטים", "משולב"];
-
 export default function ProductDetail() {
   const { id = "" } = useParams();
   const { session } = useAuth();
@@ -41,6 +39,7 @@ export default function ProductDetail() {
   const [p, setP] = useState<Product | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [tab, setTab] = useState<Tab>("overview");
+  const { templateFor, docLabel } = useLookups(token);
 
   useEffect(() => {
     if (isAdmin || !token) return;
@@ -146,7 +145,7 @@ export default function ProductDetail() {
                 p={p}
                 token={token}
                 canEdit={canEdit}
-                hasTemplate={!!p.category && TEMPLATE_CATEGORIES.includes(p.category)}
+                hasTemplate={templateFor(p.category).length > 0}
                 onApplyTemplate={async () => {
                   await applyTemplate(token, p.id);
                 }}
@@ -156,7 +155,7 @@ export default function ProductDetail() {
             {tab === "docs" && <DocumentsSection p={p} token={token} canEdit={canEdit} isAdmin={isAdmin} onChanged={load} />}
             {tab === "suppliers" && <SuppliersSection p={p} token={token} canEdit={canEdit} isAdmin={isAdmin} onChanged={load} />}
             {tab === "prices" && p.can_see_prices && <PricesSection p={p} token={token} onChanged={load} />}
-            {tab === "history" && <HistorySection p={p} />}
+            {tab === "history" && <HistorySection p={p} docLabel={docLabel} />}
           </>
         )}
       </div>
@@ -319,14 +318,7 @@ function Overview({
           </div>
           <div className="field">
             <label htmlFor="pe-cat">קטגוריה</label>
-            <select id="pe-cat" value={draft.category} onChange={set("category")}>
-              <option value="">— ללא —</option>
-              {CATEGORIES.map((c) => (
-                <option key={c} value={c}>
-                  {c}
-                </option>
-              ))}
-            </select>
+            <CategorySelect id="pe-cat" token={token} value={draft.category} onChange={(v) => setDraft((d) => ({ ...d, category: v }))} canAdd emptyLabel="— ללא —" />
           </div>
         </div>
         <div className="field">

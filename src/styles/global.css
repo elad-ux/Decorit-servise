@@ -2012,3 +2012,7 @@ tbody tr.row-urgent:hover {
 .pf-timeline li { display: flex; gap: 0.75rem; padding: 0.6rem 0; border-bottom: 1px solid var(--linen); font-size: 0.9rem; }
 .pf-timeline-icon { width: 1.6rem; text-align: center; flex-shrink: 0; }
 .pf-timeline-detail { white-space: pre-wrap; word-break: break-word; }
+.pf-settings-list { display: flex; flex-direction: column; margin-top: 0.75rem; }
+.pf-settings-row { padding: 0.6rem 0.25rem; border-bottom: 1px solid var(--linen); }
+.pf-settings-off .fleet-title { color: var(--taupe-400); }
+.pf-settings-head { display: flex; flex-wrap: wrap; align-items: center; gap: 0.3rem 0.75rem; }

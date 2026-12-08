@@ -16,42 +16,49 @@ function call<T>(sessionToken: string, action: string, payload?: unknown): Promi
   return postAction<{ ok: true; data: T }>(ENDPOINTS.productFiles, sessionToken, action, payload).then((r) => r.data);
 }
 
-export const CATEGORIES = ["מנועים", "שלטים", "משולב", "שטיחים", "אחר"] as const;
-export type Category = (typeof CATEGORIES)[number];
+/** Categories and document types are managed lists (product_categories / product_doc_types). */
+export type DocType = string;
 
-export type DocType =
-  | "sii_standard"
-  | "moc_approval"
-  | "lab_test_report"
-  | "declaration_of_conformity"
-  | "ce"
-  | "fcc"
-  | "datasheet"
-  | "manual"
-  | "certificate_of_origin"
-  | "invoice"
-  | "quote"
-  | "photo"
-  | "other";
+export interface CategoryDef {
+  id: string;
+  name: string;
+  is_active: boolean;
+  sort_order: number;
+  route_template: string[];
+  product_count: number;
+}
 
-export const DOC_TYPE_LABEL: Record<DocType, string> = {
-  sii_standard: "תו תקן / מכון התקנים",
-  moc_approval: "אישור משרד התקשורת",
-  lab_test_report: "דוח מעבדה",
-  declaration_of_conformity: "הצהרת יצרן",
-  ce: "CE",
-  fcc: "FCC",
-  datasheet: "מפרט טכני",
-  manual: "מדריך למשתמש",
-  certificate_of_origin: "תעודת מקור",
-  invoice: "חשבונית",
-  quote: "הצעת מחיר",
-  photo: "תמונה",
-  other: "אחר",
-};
+export interface DocTypeDef {
+  key: string;
+  label: string;
+  sensitive: boolean;
+  is_active: boolean;
+  sort_order: number;
+  doc_count: number;
+}
 
-/** These carry prices, so the server always marks them sensitive (admin-only). */
-export const SENSITIVE_DOC_TYPES: DocType[] = ["invoice", "quote"];
+export interface Lookups {
+  categories: CategoryDef[];
+  doc_types: DocTypeDef[];
+}
+
+export function getLookups(t: string) {
+  return call<Lookups>(t, "lookups");
+}
+export function addCategory(t: string, name: string) {
+  return call<CategoryDef>(t, "category_add", { name });
+}
+export function addDocType(t: string, label: string, sensitive = false) {
+  return call<DocTypeDef>(t, "doc_type_add", { label, sensitive });
+}
+/** admin only */
+export function updateCategory(t: string, id: string, patch: Partial<Pick<CategoryDef, "name" | "is_active" | "sort_order" | "route_template">>) {
+  return call<CategoryDef>(t, "category_update", { id, ...patch });
+}
+/** admin only */
+export function updateDocType(t: string, key: string, patch: Partial<Pick<DocTypeDef, "label" | "sensitive" | "is_active" | "sort_order">>) {
+  return call<DocTypeDef>(t, "doc_type_update", { key, ...patch });
+}
 
 export const CURRENCIES = ["USD", "EUR", "CNY", "ILS"] as const;
 export const CURRENCY_SYMBOL: Record<string, string> = { USD: "$", EUR: "€", CNY: "¥", ILS: "₪" };
@@ -210,7 +217,7 @@ export interface ProductInput {
 }
 
 export function listProducts(t: string) {
-  return call<{ products: ProductListItem[]; urls?: Record<string, string> }>(t, "list");
+  return call<{ products: ProductListItem[]; categories: string[]; urls?: Record<string, string> }>(t, "list");
 }
 export function getProduct(t: string, id: string) {
   return call<ProductDetail>(t, "get", { id });

@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { DOC_TYPE_LABEL, type ActivityEntry, type DocType, type ProductDetail, formatDate, formatDateTime, formatMoney } from "../../lib/products";
+import { type ActivityEntry, type ProductDetail, formatDate, formatDateTime, formatMoney } from "../../lib/products";
 
 const ACTION_LABEL: Record<string, string> = {
   product_created: "יצר/ה את התיק",
@@ -49,7 +49,7 @@ function short(v: unknown): string {
   return s.length > 80 ? s.slice(0, 80) + "…" : s;
 }
 
-function describe(a: ActivityEntry): string[] {
+function describe(a: ActivityEntry, docLabel: (k: string) => string): string[] {
   const d = a.details ?? {};
   const s = (k: string) => (d[k] === null || d[k] === undefined ? "" : String(d[k]));
   switch (a.action) {
@@ -70,7 +70,7 @@ function describe(a: ActivityEntry): string[] {
       return [s("title")];
     case "document_added":
     case "document_deleted":
-      return [`${s("title")}${d.doc_type ? ` (${DOC_TYPE_LABEL[s("doc_type") as DocType] ?? s("doc_type")})` : ""}`];
+      return [`${s("title")}${d.doc_type ? ` (${docLabel(s("doc_type"))})` : ""}`];
     case "document_updated":
       return [s("old_title") && s("old_title") !== s("title") ? `${s("old_title")} ← ${s("title")}` : s("title")];
     case "cover_changed":
@@ -87,7 +87,7 @@ function describe(a: ActivityEntry): string[] {
   }
 }
 
-export default function HistorySection({ p }: { p: ProductDetail }) {
+export default function HistorySection({ p, docLabel }: { p: ProductDetail; docLabel: (k: string) => string }) {
   const [kind, setKind] = useState("");
   const kinds = Array.from(new Set(p.activity.map((a) => a.action.split("_")[0])));
   const rows = kind ? p.activity.filter((a) => a.action.startsWith(kind)) : p.activity;
@@ -115,7 +115,7 @@ export default function HistorySection({ p }: { p: ProductDetail }) {
                 <strong>{a.actor_name || "מערכת"}</strong> {ACTION_LABEL[a.action] ?? a.action}
                 {a.sensitive && <span className="fleet-days"> · 🔒</span>}
               </div>
-              {describe(a).map((line, i) => (
+              {describe(a, docLabel).map((line, i) => (
                 <div key={i} className="fleet-days pf-timeline-detail">
                   {line}
                 </div>
