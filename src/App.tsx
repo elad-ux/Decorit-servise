@@ -15,6 +15,7 @@ import ContainerDetail from "./pages/ContainerDetail";
 import Fleet from "./pages/Fleet";
 import ProductsList from "./pages/products/ProductsList";
 import ProductDetail from "./pages/products/ProductDetail";
+import ProductSettings from "./pages/products/ProductSettings";
 import StationOnlyGate from "./components/StationOnlyGate";
 import CuttingLayout from "./components/CuttingLayout";
 import CuttingBoard from "./pages/cutting/Board";
@@ -40,6 +41,7 @@ export default function App() {
           <Route path="/containers/:id" element={<ContainerDetail />} />
           <Route path="/fleet" element={<Fleet />} />
           <Route path="/products" element={<ProductsList />} />
+          <Route path="/products/settings" element={<ProductSettings />} />
           <Route path="/products/:id" element={<ProductDetail />} />
           <Route path="/users" element={<Users />} />
           <Route path="/permissions" element={<Permissions />} />

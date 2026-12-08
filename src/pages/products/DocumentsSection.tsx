@@ -1,9 +1,8 @@
 import { useRef, useState } from "react";
 import { ApiError } from "../../lib/api";
+import { DocTypeSelect, useLookups } from "./lookups";
 import {
-  DOC_TYPE_LABEL,
   FILE_MAX_BYTES,
-  SENSITIVE_DOC_TYPES,
   type DocType,
   type ProductDetail,
   type ProductDocument,
@@ -59,6 +58,7 @@ export default function DocumentsSection({
   const [error, setError] = useState<string | null>(null);
   const [filter, setFilter] = useState<string>("");
   const urls = p.urls ?? {};
+  const { docLabel, isSensitiveType } = useLookups(token);
 
   function addFiles(files: FileList | null) {
     if (!files) return;
@@ -144,25 +144,21 @@ export default function DocumentsSection({
                     disabled={x.status === "uploading" || x.status === "done"}
                     onChange={(e) => patch(x.key, { title: e.target.value, status: "ready", error: undefined })}
                   />
-                  <select
+                  <DocTypeSelect
+                    token={token}
                     className="input-inline"
                     value={x.doc_type}
+                    canAdd
                     disabled={x.status === "uploading" || x.status === "done"}
-                    onChange={(e) => patch(x.key, { doc_type: e.target.value as DocType })}
-                  >
-                    {(Object.keys(DOC_TYPE_LABEL) as DocType[]).map((k) => (
-                      <option key={k} value={k}>
-                        {DOC_TYPE_LABEL[k]}
-                      </option>
-                    ))}
-                  </select>
-                  {isAdmin && !SENSITIVE_DOC_TYPES.includes(x.doc_type) && (
+                    onChange={(v) => patch(x.key, { doc_type: v })}
+                  />
+                  {isAdmin && !isSensitiveType(x.doc_type) && (
                     <label className="pf-check" title="רק מנהל מערכת יראה את הקובץ">
                       <input type="checkbox" checked={x.sensitive} onChange={(e) => patch(x.key, { sensitive: e.target.checked })} />
                       🔒 רגיש
                     </label>
                   )}
-                  {SENSITIVE_DOC_TYPES.includes(x.doc_type) && <span className="fleet-tag fleet-tag-orange">🔒 מנהל מערכת בלבד</span>}
+                  {isSensitiveType(x.doc_type) && <span className="fleet-tag fleet-tag-orange">🔒 מנהל מערכת בלבד</span>}
                   <span className="pf-pending-status">
                     {x.status === "uploading" && "מעלה..."}
                     {x.status === "done" && "✓"}
@@ -190,7 +186,7 @@ export default function DocumentsSection({
           </button>
           {typesInUse.map((t) => (
             <button key={t} type="button" className={`chip${filter === t ? " chip-selected" : ""}`} onClick={() => setFilter(t)}>
-              {DOC_TYPE_LABEL[t]} ({p.documents.filter((d) => d.doc_type === t).length})
+              {docLabel(t)} ({p.documents.filter((d) => d.doc_type === t).length})
             </button>
           ))}
         </div>
@@ -227,6 +223,7 @@ function DocRow({
   const [title, setTitle] = useState(d.title);
   const [type, setType] = useState<DocType>(d.doc_type);
   const [busy, setBusy] = useState(false);
+  const { docLabel, isSensitiveType } = useLookups(token);
 
   async function open() {
     // open the tab synchronously so mobile popup blockers allow it, then point it at the signed URL
@@ -264,13 +261,7 @@ function DocRow({
         {editing ? (
           <div className="pf-doc-edit">
             <input className="input-inline" value={title} onChange={(e) => setTitle(e.target.value)} />
-            <select className="input-inline" value={type} onChange={(e) => setType(e.target.value as DocType)}>
-              {(Object.keys(DOC_TYPE_LABEL) as DocType[]).map((k) => (
-                <option key={k} value={k}>
-                  {DOC_TYPE_LABEL[k]}
-                </option>
-              ))}
-            </select>
+            <DocTypeSelect token={token} className="input-inline" value={type} canAdd onChange={setType} />
             <button type="button" className="btn btn-sm" style={{ width: "auto" }} disabled={busy || !title.trim()} onClick={() => run(() => updateDocument(token, d.id, { title, doc_type: type }))}>
               שמירה
             </button>
@@ -284,7 +275,7 @@ function DocRow({
           </button>
         )}
         <div className="pf-doc-meta">
-          <span className="fleet-tag fleet-tag-off">{DOC_TYPE_LABEL[d.doc_type] ?? d.doc_type}</span>
+          <span className="fleet-tag fleet-tag-off">{docLabel(d.doc_type)}</span>
           {d.sensitive && <span className="fleet-tag fleet-tag-orange">🔒 מנהל מערכת בלבד</span>}
           <span className="fleet-days">
             {formatDate(d.uploaded_at)}
@@ -299,7 +290,7 @@ function DocRow({
           <button type="button" className="btn-link" onClick={() => setEditing(true)}>
             ✏️
           </button>
-          {isAdmin && !SENSITIVE_DOC_TYPES.includes(d.doc_type) && (
+          {isAdmin && !isSensitiveType(d.doc_type) && (
             <button
               type="button"
               className="btn-link"

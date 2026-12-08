@@ -5,8 +5,8 @@ import { ApiError } from "../../lib/api";
 import { myPermissions } from "../../lib/permissions";
 import TopBar from "../../components/TopBar";
 import Modal from "../../components/Modal";
+import { CategorySelect, useLookups } from "./lookups";
 import {
-  CATEGORIES,
   type ProductListItem,
   formatDate,
   formatMoney,
@@ -67,6 +67,7 @@ export default function ProductsList() {
   const [sort, setSort] = useState<SortKey>(prefs.sort ?? "updated");
   const [showArchived, setShowArchived] = useState(prefs.archived ?? false);
   const [creating, setCreating] = useState(false);
+  const { lookups } = useLookups(token);
 
   useEffect(() => {
     try {
@@ -158,11 +159,18 @@ export default function ProductsList() {
       <div className="broadcast-page">
         <div className="broadcast-header">
           <h1 className="page-title">תיקי מוצר</h1>
-          {canEdit && (
-            <button type="button" className="btn btn-sm" style={{ width: "auto" }} onClick={() => setCreating(true)}>
-              + תיק חדש
-            </button>
-          )}
+          <div className="pf-actions">
+            {isAdmin && (
+              <Link to="/products/settings" className="btn-link">
+                ⚙️ קטגוריות וסוגי מסמכים
+              </Link>
+            )}
+            {canEdit && (
+              <button type="button" className="btn btn-sm" style={{ width: "auto" }} onClick={() => setCreating(true)}>
+                + תיק חדש
+              </button>
+            )}
+          </div>
         </div>
         <p className="page-subtitle">מפרט, מסמכים, ספקים וכרטיס מסלול רגולטורי לכל מוצר מיובא</p>
 
@@ -177,11 +185,13 @@ export default function ProductsList() {
           />
           <select className="input-inline" value={category} onChange={(e) => setCategory(e.target.value)} aria-label="קטגוריה">
             <option value="">כל הקטגוריות</option>
-            {CATEGORIES.map((c) => (
-              <option key={c} value={c}>
-                {c}
-              </option>
-            ))}
+            {(lookups?.categories ?? [])
+              .filter((c) => c.is_active || c.product_count > 0)
+              .map((c) => (
+                <option key={c.id} value={c.name}>
+                  {c.name}
+                </option>
+              ))}
           </select>
           <select className="input-inline" value={supplier} onChange={(e) => setSupplier(e.target.value)} aria-label="ספק">
             <option value="">כל הספקים</option>
@@ -341,14 +351,7 @@ function NewProductModal({ token, onClose, onCreated }: { token: string; onClose
           </div>
           <div className="field">
             <label htmlFor="np-cat">קטגוריה</label>
-            <select id="np-cat" value={category} onChange={(e) => setCategory(e.target.value)}>
-              <option value="">— בחרו —</option>
-              {CATEGORIES.map((c) => (
-                <option key={c} value={c}>
-                  {c}
-                </option>
-              ))}
-            </select>
+            <CategorySelect id="np-cat" token={token} value={category} onChange={setCategory} canAdd />
           </div>
         </div>
         <div className="field">
@@ -356,7 +359,7 @@ function NewProductModal({ token, onClose, onCreated }: { token: string; onClose
           <textarea id="np-short" rows={2} maxLength={300} value={shortDesc} onChange={(e) => setShortDesc(e.target.value)} />
         </div>
         <p className="muted">
-          בקטגוריות מנועים / שלטים / משולב נוצר אוטומטית כרטיס מסלול עם שלבי אישור. תמונה, פירוט ארוך, מסמכים וספקים מוסיפים בתוך התיק.
+          לקטגוריה שיש לה תבנית שלבים (למשל מנועים / שלטים / משולב) נוצר אוטומטית כרטיס מסלול. תמונה, פירוט ארוך, מסמכים וספקים מוסיפים בתוך התיק.
         </p>
         <button type="submit" className="btn" disabled={busy || !name.trim()}>
           {busy ? "יוצר..." : "צור תיק"}
