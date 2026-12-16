@@ -26,6 +26,18 @@ npm run build   # tsc --noEmit && vite build → dist/
 ל-`main`. יש להפעיל GitHub Pages בהגדרות הריפו (Settings → Pages → Source:
 GitHub Actions) פעם אחת.
 
+### דומיין
+
+הפאנל מוגש בכתובת **https://app.vilonot.co.il** (במקום
+`elad-ux.github.io/Decorit-servise`).
+
+- DNS: רשומת `CNAME` בשם `app` ב-vilonot.co.il שמפנה ל-`elad-ux.github.io`.
+- GitHub: Settings → Pages → Custom domain = `app.vilonot.co.il`, ואחרי שהתעודה
+  מוכנה לסמן Enforce HTTPS. בפריסה דרך GitHub Actions ההגדרה הזו היא הקובעת;
+  הקובץ `public/CNAME` נשמר רק לתיעוד ולמקרה של מעבר לפריסה מענף.
+- הקוד לא תלוי בכתובת: `base: "./"` + `HashRouter`, וה-service worker נרשם
+  בנתיב יחסי, כך שאין מה לשנות בקוד כשהכתובת משתנה.
+
 ## אבטחה
 
 לפני שנוגעים בקוד — קראו את [`SECURITY.md`](./SECURITY.md). זה כולל את מודל
