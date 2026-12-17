@@ -8,6 +8,7 @@ import {
   type BroadcastContact,
   addCategory,
   bulkDeleteContacts,
+  deleteCategory,
   deleteContact,
   downloadContactImportTemplate,
   downloadContactsCsv,
@@ -80,6 +81,8 @@ export default function BroadcastContacts() {
   const [search, setSearch] = useState("");
   const [cityFilter, setCityFilter] = useState("");
   const [categoryFilter, setCategoryFilter] = useState("");
+  const [managingCategories, setManagingCategories] = useState(false);
+  const [deletingCategoryId, setDeletingCategoryId] = useState<string | null>(null);
   const [editing, setEditing] = useState<FormState | null>(null);
   const [saving, setSaving] = useState(false);
   const [importing, setImporting] = useState(false);
@@ -338,6 +341,20 @@ export default function BroadcastContacts() {
     }
   }
 
+  async function handleDeleteCategory(cat: BroadcastCategory) {
+    if (!confirm(`למחוק את הקטגוריה "${cat.name}"?`)) return;
+    setDeletingCategoryId(cat.id);
+    try {
+      await deleteCategory(sessionToken, cat.id);
+      if (categoryFilter === cat.name) setCategoryFilter("");
+      await load();
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : "שגיאה במחיקת קטגוריה");
+    } finally {
+      setDeletingCategoryId(null);
+    }
+  }
+
   async function handleAddCategory() {
     const name = prompt("שם קטגוריה חדשה:");
     if (!name) return;
@@ -378,6 +395,9 @@ export default function BroadcastContacts() {
         </select>
         <button type="button" className="btn-link" onClick={handleAddCategory}>
           + קטגוריה חדשה
+        </button>
+        <button type="button" className="btn-link" onClick={() => setManagingCategories(true)}>
+          ניהול קטגוריות
         </button>
         {!showArchived && (
           <>
@@ -636,6 +656,52 @@ export default function BroadcastContacts() {
               {saving ? "שומר..." : "שמירה"}
             </button>
           </form>
+        </Modal>
+      )}
+
+      {managingCategories && (
+        <Modal title="ניהול קטגוריות" onClose={() => setManagingCategories(false)}>
+          <p className="muted">אפשר למחוק רק קטגוריה ריקה. הספירה כוללת גם אנשי קשר בארכיון ושביקשו הסרה.</p>
+          {categories.length === 0 ? (
+            <span className="muted">אין קטגוריות</span>
+          ) : (
+            <table className="table">
+              <thead>
+                <tr>
+                  <th>קטגוריה</th>
+                  <th>אנשי קשר</th>
+                  <th></th>
+                </tr>
+              </thead>
+              <tbody>
+                {categories.map((cat) => {
+                  const count = cat.contact_count;
+                  const isEmpty = count === 0;
+                  return (
+                    <tr key={cat.id}>
+                      <td>{cat.name}</td>
+                      <td>{count ?? "—"}</td>
+                      <td>
+                        {isEmpty ? (
+                          <button
+                            type="button"
+                            className="btn-link"
+                            title="מחיקת קטגוריה"
+                            disabled={deletingCategoryId !== null}
+                            onClick={() => void handleDeleteCategory(cat)}
+                          >
+                            {deletingCategoryId === cat.id ? "מוחק..." : "🗑 מחיקה"}
+                          </button>
+                        ) : (
+                          <span className="muted">{count === undefined ? "" : "לא ריקה"}</span>
+                        )}
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          )}
         </Modal>
       )}
 

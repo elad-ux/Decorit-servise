@@ -28,6 +28,8 @@ export interface BroadcastContact {
 export interface BroadcastCategory {
   id: string;
   name: string;
+  /** Contacts linked to this category, archived/opted-out included. Only set by listCategories. */
+  contact_count?: number;
 }
 
 export interface TemplateButton {
@@ -184,6 +186,15 @@ export async function listCategories(sessionToken: string): Promise<BroadcastCat
 
 export function addCategory(sessionToken: string, name: string): Promise<unknown> {
   return contacts(sessionToken, "add_category", { name });
+}
+
+/**
+ * Deletes a category only if no contact is linked to it (archived included).
+ * The check runs server-side in the RPC broadcast_delete_category_if_empty,
+ * so a stale count on screen can never delete a category that has contacts.
+ */
+export function deleteCategory(sessionToken: string, id: string): Promise<unknown> {
+  return contacts(sessionToken, "delete_category", { id });
 }
 
 /** Distinct city values already present on real contacts — powers the city chip picker on the Send page. */
