@@ -49,6 +49,7 @@ Live at GitHub Pages (`elad-ux/Decorit-servise`); a move to `app.vilonot.co.il` 
 - Due date: `sewing_add_business_days` — Sun–Thu, minus `sewing_holidays`, counting from the day after receipt.
 - Holidays: generated from the Hebrew calendar (`sewing_hebrew_new_year`, `sewing_holidays_for_year`) once per Gregorian year for this year and next (`sewing_holiday_years` records which). Chag + ערב chag + יום העצמאות and its eve (יום הזיכרון); חול המועד when `holiday_include_chol_hamoed` = 1 (on since 19 Dec 2026, per the owner). Manual add/remove is kept; a removed day is not regenerated.
 - Order number: year digit (last digit of the order year, or a fixed digit) + running counter `order_next_seq` that never resets.
+- Moving lines between workshops (`assign`): allowed until delivered/cancelled; factory-only types can't go external. The gateway logs each move in `sewing_status_log` with `event = 'assign'` and returns `stale_handoffs` (open handoffs whose workshop has no lines left) for the screen to offer closing.
 - Orderers (מזמינים): one list shared with the distribution list — contacts in categories "דקורטורים" and "תפירות". A new name typed in sewing is added to `broadcast_contacts` with no phone, inactive, in "תפירות". A contact without a phone is always inactive (trigger), so it is never sent to.
 
 ### Broadcast specifics
