@@ -205,6 +205,8 @@ export interface SewingHandoff {
 }
 
 export interface SewingStatusLogEntry {
+  /** status = a status change; assign = a line moved between workshops (reason holds "שורה 2: יבגני ← מפעל"). */
+  event?: "status" | "assign";
   from_status: SewingStatus | null;
   to_status: SewingStatus;
   reason: string | null;
@@ -245,6 +247,8 @@ export interface SewingOrderDetail extends SewingOrder {
   status_log: SewingStatusLogEntry[];
   /** Present after an edit that sent an approved order back for the customer's approval. */
   approval_reset?: boolean;
+  /** After a move between workshops: handoffs still out to a workshop that no longer has lines of this order. */
+  stale_handoffs?: { id: string; workshop_name: string; handed_at: string | null; packages_declared: number | null }[];
 }
 
 export interface SewingOrderRow extends SewingOrder {

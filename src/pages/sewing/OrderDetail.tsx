@@ -81,6 +81,7 @@ export default function SewingOrderDetail() {
   const [order, setOrder] = useState<SewingOrderDetail | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
+  const [staleHandoffs, setStaleHandoffs] = useState<SewingOrderDetail["stale_handoffs"] | null>(null);
   const [busy, setBusy] = useState(false);
 
   const [editingItem, setEditingItem] = useState<SewingItem | "new" | null>(null);
@@ -184,7 +185,53 @@ export default function SewingOrderDetail() {
   }
 
   async function assign(itemIds: string[], workshopId: string) {
-    await run(() => assignItems(token, order!.id, itemIds, workshopId || null));
+    const o = order!;
+    const target = workshopId ? lookups?.workshops.find((w) => w.id === workshopId)?.name ?? "" : "לא שובץ";
+    // A line that is out at a workshop right now: make sure the move is meant.
+    for (const item of o.items.filter((i) => itemIds.includes(i.id))) {
+      if (!item.workshop_id || item.workshop_id === workshopId) continue;
+      const open = o.handoffs.find((h) => h.workshop_id === item.workshop_id && h.handed_at && !h.returned_at);
+      if (open && !confirm(`שורה ${item.line_no} נמסרה ל${open.workshop_name} ב-${fmtDate(open.handed_at)} ועדיין לא חזרה. להעביר אותה ל${target}?`)) return;
+    }
+    setBusy(true);
+    setError(null);
+    setNotice(null);
+    try {
+      const res = await assignItems(token, o.id, itemIds, workshopId || null);
+      applyResult(res);
+      setStaleHandoffs(res.stale_handoffs?.length ? res.stale_handoffs : null);
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : "הפעולה נכשלה");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  /** A handoff left open after its lines moved away: mark it returned now, delete it, or keep it. */
+  async function settleStale(id: string, how: "returned" | "delete" | "keep") {
+    const rest = (staleHandoffs ?? []).filter((x) => x.id !== id);
+    if (how !== "keep") {
+      const h = order!.handoffs.find((x) => x.id === id);
+      if (!h) return setStaleHandoffs(rest.length ? rest : null);
+      if (how === "delete" && !confirm(`למחוק את המסירה ל${h.workshop_name}?`)) return;
+      await run(() =>
+        how === "delete"
+          ? deleteHandoff(token, id)
+          : upsertHandoff(token, {
+              id: h.id,
+              order_id: h.order_id,
+              workshop_id: h.workshop_id,
+              handed_at: h.handed_at,
+              expected_return: h.expected_return,
+              returned_at: new Date().toISOString(),
+              packages_declared: h.packages_declared,
+              packages_counted: h.packages_counted,
+              received_by: h.received_by ?? undefined,
+              notes: h.notes ?? undefined,
+            }),
+      );
+    }
+    setStaleHandoffs(rest.length ? rest : null);
   }
 
   function openHeader() {
@@ -647,20 +694,55 @@ export default function SewingOrderDetail() {
 
       {/* ---- log */}
       <h3 className="section-title" style={{ marginTop: "1.5rem" }}>
-        היסטוריית סטטוסים
+        היסטוריית סטטוסים והעברות
       </h3>
       <ul className="pf-timeline">
         {order.status_log.map((l, idx) => (
           <li key={idx}>
             <span className="muted">{fmtDateTime(l.created_at)}</span> · {l.actor_name ?? "—"} ·{" "}
-            {l.from_status ? `${STATUS_LABEL[l.from_status]} ← ` : ""}
-            <strong>{STATUS_LABEL[l.to_status]}</strong>
-            {l.reason ? ` · ${l.reason}` : ""}
+            {l.event === "assign" ? (
+              <>
+                <strong>העברת מתפרה</strong>
+                {l.reason ? ` · ${l.reason}` : ""}
+              </>
+            ) : (
+              <>
+                {l.from_status ? `${STATUS_LABEL[l.from_status]} ← ` : ""}
+                <strong>{STATUS_LABEL[l.to_status]}</strong>
+                {l.reason ? ` · ${l.reason}` : ""}
+              </>
+            )}
           </li>
         ))}
       </ul>
 
       {/* ---- dialogs */}
+      {staleHandoffs && staleHandoffs.length > 0 && (
+        <Modal title="מסירה שנשארה פתוחה" onClose={() => setStaleHandoffs(null)}>
+          {staleHandoffs.map((h) => (
+            <div key={h.id} style={{ marginBottom: "1rem" }}>
+              <p style={{ marginTop: 0 }}>
+                המסירה ל{h.workshop_name} מ-{fmtDate(h.handed_at)}
+                {h.packages_declared != null ? ` (${h.packages_declared} חבילות)` : ""} עדיין פתוחה, ואין בה יותר שורות מההזמנה.
+              </p>
+              <div className="form-row" style={{ gap: "0.5rem", flexWrap: "wrap" }}>
+                <button type="button" className="btn btn-sm" style={{ width: "auto" }} disabled={busy} onClick={() => void settleStale(h.id, "returned")}>
+                  לסמן שחזרה עכשיו
+                </button>
+                <button type="button" className="btn-link btn-link-danger" disabled={busy} onClick={() => void settleStale(h.id, "delete")}>
+                  למחוק את המסירה
+                </button>
+                <button type="button" className="btn-link" disabled={busy} onClick={() => void settleStale(h.id, "keep")}>
+                  להשאיר פתוחה
+                </button>
+              </div>
+            </div>
+          ))}
+          <p className="muted" style={{ marginBottom: 0 }}>
+            אחרי סימון החזרה אפשר לפתוח את המסירה ולמלא את ספירת החבילות.
+          </p>
+        </Modal>
+      )}
       {editingItem && (
         <ItemEditor
           orderId={order.id}
