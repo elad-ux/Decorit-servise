@@ -25,6 +25,7 @@ import SewingLayout from "./components/SewingLayout";
 import SewingOrders from "./pages/sewing/Orders";
 import SewingOrderDetail from "./pages/sewing/OrderDetail";
 import SewingSettings from "./pages/sewing/Settings";
+import SewingOrderPrint from "./pages/sewing/OrderPrint";
 
 export default function App() {
   return (
@@ -50,6 +51,7 @@ export default function App() {
           <Route path="/users" element={<Users />} />
           <Route path="/permissions" element={<Permissions />} />
           <Route path="/activity-log" element={<ActivityLog />} />
+          <Route path="/sewing-print/:id" element={<SewingOrderPrint />} />
           <Route path="/sewing" element={<SewingLayout />}>
             <Route index element={<SewingOrders />} />
             <Route path="settings" element={<SewingSettings />} />

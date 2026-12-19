@@ -326,6 +326,9 @@ export default function SewingOrderDetail() {
             הזמנה <span className="mono">{order.order_number}</span> · {order.customer_name}
           </h2>
           <div className="pf-actions">
+            <Link to={`/sewing-print/${order.id}`} className="btn btn-sm" style={{ width: "auto" }}>
+              טופס הזמנה להדפסה
+            </Link>
             {editable && (
               <button type="button" className="icon-btn" title="עריכת פרטי הזמנה" onClick={openHeader}>
                 <PencilIcon />

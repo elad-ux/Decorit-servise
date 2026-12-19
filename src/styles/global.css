@@ -2016,3 +2016,149 @@ tbody tr.row-urgent:hover {
 .pf-settings-row { padding: 0.6rem 0.25rem; border-bottom: 1px solid var(--linen); }
 .pf-settings-off .fleet-title { color: var(--taupe-400); }
 .pf-settings-head { display: flex; flex-wrap: wrap; align-items: center; gap: 0.3rem 0.75rem; }
+
+/* Sewing order form (טופס הזמנת תפירה) — /sewing-print/:id */
+.sewing-print {
+  direction: rtl;
+  padding: 1rem;
+}
+.sewing-print-toolbar {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  max-width: 210mm;
+  margin: 0 auto 0.75rem;
+}
+.sewing-print-page {
+  background: #fff;
+  color: #111;
+  max-width: 210mm;
+  margin: 0 auto;
+  padding: 12mm;
+  box-shadow: 0 1px 6px rgba(0, 0, 0, 0.15);
+  font-size: 11pt;
+  line-height: 1.35;
+}
+.sewing-print-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  border-bottom: 2px solid #111;
+  padding-bottom: 6px;
+  margin-bottom: 8px;
+}
+.sewing-print-brand {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.sewing-print-brand img {
+  height: 44px;
+}
+.sewing-print-company {
+  font-weight: 700;
+  letter-spacing: 0.15em;
+  font-size: 14pt;
+}
+.sewing-print-doc {
+  font-size: 12pt;
+}
+.sewing-print-number {
+  text-align: center;
+  border: 2px solid #111;
+  padding: 4px 12px;
+}
+.sewing-print-number span {
+  display: block;
+  font-size: 9pt;
+}
+.sewing-print-number strong {
+  font-size: 18pt;
+  font-family: monospace;
+}
+.sewing-print-page table {
+  width: 100%;
+  border-collapse: collapse;
+}
+.sewing-print-page th,
+.sewing-print-page td {
+  border: 1px solid #555;
+  padding: 3px 6px;
+  text-align: right;
+  vertical-align: top;
+  color: #111;
+  background: none;
+}
+.sewing-print-page th {
+  background: #eee;
+  font-weight: 600;
+  white-space: nowrap;
+  width: 1%;
+}
+.sewing-print-info {
+  margin-bottom: 10px;
+}
+.sewing-print-small {
+  font-size: 9pt;
+}
+.sewing-print-item {
+  margin-bottom: 8px;
+  break-inside: avoid;
+  page-break-inside: avoid;
+}
+.sewing-print-item-head {
+  display: flex;
+  justify-content: space-between;
+  background: #111;
+  color: #fff;
+  padding: 2px 8px;
+  font-weight: 600;
+}
+.sewing-print-panel {
+  display: inline-block;
+  margin-left: 14px;
+  font-family: monospace;
+  direction: ltr;
+  unicode-bidi: isolate;
+}
+.sewing-print-summary {
+  margin-top: 10px;
+  break-inside: avoid;
+}
+.sewing-print-summary th {
+  width: auto;
+}
+.sewing-print-notes {
+  margin-top: 8px;
+  border: 1px solid #555;
+  padding: 4px 8px;
+}
+.sewing-print-foot {
+  margin-top: 14px;
+  font-size: 10pt;
+  break-inside: avoid;
+}
+.sewing-print-sign {
+  display: flex;
+  justify-content: space-between;
+  gap: 10px;
+  margin-top: 18px;
+}
+@media print {
+  .sewing-print {
+    padding: 0;
+  }
+  .sewing-print-page {
+    box-shadow: none;
+    padding: 0;
+    max-width: none;
+  }
+  .sewing-print-page th,
+  .sewing-print-item-head {
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+  body:has(.sewing-print) .topbar {
+    display: none !important;
+  }
+}
