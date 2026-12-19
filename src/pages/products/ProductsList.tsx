@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
+import BackToHub from "../../components/BackToHub";
 import { Link, useNavigate } from "react-router-dom";
 import { useAuth } from "../../lib/auth";
 import { ApiError } from "../../lib/api";
@@ -152,9 +153,7 @@ export default function ProductsList() {
     <>
       <TopBar>
         <span className="whoami-name">{session?.name}</span>
-        <Link to="/" className="btn-link">
-          ↩ חזרה לתפריט
-        </Link>
+        <BackToHub />
       </TopBar>
       <div className="broadcast-page">
         <div className="broadcast-header">

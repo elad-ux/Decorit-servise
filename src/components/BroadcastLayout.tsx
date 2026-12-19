@@ -1,5 +1,6 @@
 import { NavLink, Outlet } from "react-router-dom";
 import TopBar from "./TopBar";
+import BackToHub from "./BackToHub";
 import PushToggle from "./PushToggle";
 import { useAuth } from "../lib/auth";
 
@@ -26,9 +27,7 @@ export default function BroadcastLayout() {
       <div className="broadcast-page">
         <div className="broadcast-header">
           <h1 className="page-title">תפוצות</h1>
-          <NavLink to="/" className="btn-link">
-            ↩ חזרה לתפריט
-          </NavLink>
+          <BackToHub />
         </div>
         <nav className="tabs">
           {TABS.map((t) => (

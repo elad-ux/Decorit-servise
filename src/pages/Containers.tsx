@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
-import { Link, useNavigate } from "react-router-dom";
+import BackToHub from "../components/BackToHub";
+import { useNavigate } from "react-router-dom";
 import { useAuth } from "../lib/auth";
 import { ApiError } from "../lib/api";
 import Modal from "../components/Modal";
@@ -247,9 +248,7 @@ export default function Containers() {
     <>
       <TopBar>
         <span className="whoami-name">{session?.name}</span>
-        <Link to="/" className="btn-link">
-          ↩ חזרה לתפריט
-        </Link>
+        <BackToHub />
       </TopBar>
       <div className="broadcast-page">
         <div className="broadcast-header">
