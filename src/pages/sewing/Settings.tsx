@@ -2,7 +2,7 @@ import { useMemo, useState } from "react";
 import { useAuth } from "../../lib/auth";
 import { ApiError } from "../../lib/api";
 import { useSewing } from "../../components/SewingLayout";
-import { addHoliday, deleteHoliday, fmtDate, fmtNum, setFabricWidth, setSetting, upsertWorkshop } from "../../lib/sewing";
+import { type SewingHoliday, addHoliday, deleteHoliday, fmtDate, fmtNum, isWeekend, setFabricWidth, setSetting, upsertWorkshop, weekdayName } from "../../lib/sewing";
 
 const SETTING_FIELDS: { key: string; label: string; hint: string }[] = [
   { key: "order_year_digit", label: "ספרת שנה במספר ההזמנה", hint: "auto = הספרה האחרונה של שנת ההזמנה (2027 = 7). אפשר לקבוע ספרה אחת קבועה" },
@@ -19,6 +19,8 @@ const CALC_FIELDS: { key: string; label: string; hint: string }[] = [
   { key: "calc_faux_roman_width_add_m", label: "דמוי רומי: תוספת לרוחב", hint: "לכל יחידה" },
   { key: "calc_ring_spacing_m", label: "רינג: מרווח בין טבעות", hint: "מספר הטבעות מעוגל למספר זוגי בכל חלק" },
 ];
+
+const HOLIDAY_KIND: Record<string, string> = { erev: "ערב חג", chol_hamoed: "חול המועד", manual: "נוסף ידנית" };
 
 export default function SewingSettings() {
   const { session } = useAuth();
@@ -196,31 +198,69 @@ export default function SewingSettings() {
       </section>
 
       <section className="card" style={{ marginBottom: "1rem" }}>
-        <h3 className="section-title">חגים (לא נספרים כימי עסקים)</h3>
+        <h3 className="section-title">חגים וערבי חג (לא נספרים כימי עבודה)</h3>
         <p className="muted" style={{ marginTop: 0 }}>
-          שישי ושבת לא נספרים תמיד. ערבי חג וחול המועד לא נמצאים ברשימה, ואפשר להוסיף אותם.
+          הרשימה נבנית לבד מהלוח העברי בכל שנה: ערב החג והחג עצמו, ויום העצמאות. רשימת השנה נשארת כל השנה, ורשימת השנה הבאה
+          מוכנה מראש כדי שתאריכי יעד בסוף השנה יהיו נכונים. שישי ושבת לא נספרים ממילא, ולכן הם מופיעים באפור. אפשר להסיר יום
+          או להוסיף יום ידנית, והשינוי נשמר.
         </p>
-        <ul className="pf-settings-list">
-          {lookups.holidays.map((h) => (
-            <li key={h.day} className="pf-settings-row">
-              <span>
-                {fmtDate(h.day)} · {h.name}
-              </span>
-              <button
-                type="button"
-                className="btn-link btn-link-danger"
-                disabled={busy}
-                onClick={() => confirm(`להסיר את ${h.name}?`) && void act(() => deleteHoliday(token, h.day), "החג הוסר ותאריכי היעד של הזמנות פתוחות עודכנו")}
-              >
-                הסרה
-              </button>
-            </li>
-          ))}
-        </ul>
+        {isAdmin && (
+          <label className="form-row" style={{ gap: "0.5rem", alignItems: "center", marginBottom: "0.75rem" }}>
+            <input
+              type="checkbox"
+              checked={lookups.settings.holiday_include_chol_hamoed === "1"}
+              disabled={busy}
+              onChange={(e) =>
+                void act(
+                  () => setSetting(token, "holiday_include_chol_hamoed", e.target.checked ? "1" : "0"),
+                  e.target.checked ? "ימי חול המועד נוספו כימים שלא עובדים בהם" : "ימי חול המועד הוסרו מהרשימה",
+                )
+              }
+            />
+            <span>גם בחול המועד לא עובדים</span>
+          </label>
+        )}
+        {(() => {
+          const byYear = new Map<string, SewingHoliday[]>();
+          for (const h of lookups.holidays) {
+            const y = h.day.slice(0, 4);
+            byYear.set(y, [...(byYear.get(y) ?? []), h]);
+          }
+          const thisYear = new Date().toLocaleDateString("en-CA", { timeZone: "Asia/Jerusalem" }).slice(0, 4);
+          return [...byYear.entries()].map(([year, list]) => (
+            <div key={year} style={{ marginBottom: "0.75rem" }}>
+              <h4 style={{ margin: "0.5rem 0" }}>{year === thisYear ? `השנה (${year})` : `שנה הבאה (${year})`}</h4>
+              <ul className="pf-settings-list">
+                {list.map((h) => (
+                  <li key={h.day} className="pf-settings-row" style={isWeekend(h.day) ? { opacity: 0.55 } : undefined}>
+                    <span>
+                      {fmtDate(h.day)} · יום {weekdayName(h.day)} · {h.name}
+                      {h.kind && HOLIDAY_KIND[h.kind] && !h.name.includes("ערב") && !h.name.includes("חול המועד") ? (
+                        <span className="muted"> ({HOLIDAY_KIND[h.kind]})</span>
+                      ) : null}
+                    </span>
+                    <button
+                      type="button"
+                      className="btn-link btn-link-danger"
+                      disabled={busy}
+                      onClick={() =>
+                        confirm(`להסיר את ${h.name} (${fmtDate(h.day)})?`) &&
+                        void act(() => deleteHoliday(token, h.day), "היום הוסר ותאריכי היעד של הזמנות פתוחות עודכנו")
+                      }
+                    >
+                      הסרה
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          ));
+        })()}
         <div className="form-row" style={{ gap: "0.75rem", alignItems: "flex-end" }}>
           <div className="field">
             <label>תאריך</label>
             <input type="date" value={newHoliday.day} onChange={(e) => setNewHoliday({ ...newHoliday, day: e.target.value })} />
+            {newHoliday.day && <small className="muted">יום {weekdayName(newHoliday.day)}</small>}
           </div>
           <div className="field">
             <label>שם</label>

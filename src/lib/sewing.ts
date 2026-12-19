@@ -119,7 +119,21 @@ export interface SewingWorkshop {
 export interface SewingHoliday {
   day: string;
   name: string;
+  /** chag / erev / chol_hamoed / national (יום העצמאות) are generated from the Hebrew calendar; manual = added by hand. */
+  kind?: "chag" | "erev" | "chol_hamoed" | "national" | "manual";
+  source?: "auto" | "manual";
 }
+
+const WEEKDAYS = ["ראשון", "שני", "שלישי", "רביעי", "חמישי", "שישי", "שבת"];
+/** "יום רביעי" for a YYYY-MM-DD date. */
+export function weekdayName(iso: string): string {
+  const [y, m, d] = iso.split("-").map(Number);
+  return WEEKDAYS[new Date(Date.UTC(y, m - 1, d)).getUTCDay()];
+}
+export const isWeekend = (iso: string) => {
+  const [y, m, d] = iso.split("-").map(Number);
+  return new Date(Date.UTC(y, m - 1, d)).getUTCDay() >= 5;
+};
 
 export interface SewingFabric {
   id: string;
