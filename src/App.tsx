@@ -21,6 +21,10 @@ import CuttingLayout from "./components/CuttingLayout";
 import CuttingBoard from "./pages/cutting/Board";
 import CuttingStation from "./pages/cutting/Station";
 import CuttingSettings from "./pages/cutting/Settings";
+import SewingLayout from "./components/SewingLayout";
+import SewingOrders from "./pages/sewing/Orders";
+import SewingOrderDetail from "./pages/sewing/OrderDetail";
+import SewingSettings from "./pages/sewing/Settings";
 
 export default function App() {
   return (
@@ -46,6 +50,11 @@ export default function App() {
           <Route path="/users" element={<Users />} />
           <Route path="/permissions" element={<Permissions />} />
           <Route path="/activity-log" element={<ActivityLog />} />
+          <Route path="/sewing" element={<SewingLayout />}>
+            <Route index element={<SewingOrders />} />
+            <Route path="settings" element={<SewingSettings />} />
+            <Route path=":id" element={<SewingOrderDetail />} />
+          </Route>
           <Route path="/broadcast" element={<BroadcastLayout />}>
             <Route index element={<Navigate to="contacts" replace />} />
             <Route path="contacts" element={<BroadcastContacts />} />

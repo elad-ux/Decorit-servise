@@ -1,0 +1,50 @@
+{
+  "name": "Dashboard API — Sewing",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "dashboard/sewing",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "name": "Sewing Webhook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [0, 300]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://toylbobjceftvjtrvmfe.supabase.co/rest/v1/rpc/sewing_gateway",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "supabaseApi",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ p_session_token: ($json.body || {}).session_token || null, p_action: ($json.body || {}).action || null, p_payload: ($json.body || {}).payload || {} }) }}",
+        "options": { "response": { "response": { "neverError": true } } }
+      },
+      "name": "Gateway (session + permission + action)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [240, 300],
+      "credentials": { "supabaseApi": { "id": "pILuEZJhdlVU59Yu", "name": "Supabase Container Tracker" } }
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ JSON.stringify($json.body || { ok: false, error: $json.message || \"שגיאת שרת\" }) }}",
+        "options": { "responseCode": "={{ $json.http_status || 500 }}" }
+      },
+      "name": "Respond",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [480, 300]
+    }
+  ],
+  "connections": {
+    "Sewing Webhook": { "main": [[{ "node": "Gateway (session + permission + action)", "type": "main", "index": 0 }]] },
+    "Gateway (session + permission + action)": { "main": [[{ "node": "Respond", "type": "main", "index": 0 }]] }
+  },
+  "settings": { "executionOrder": "v1" }
+}
