@@ -1,0 +1,76 @@
+# CLAUDE.md — Decorit ops dashboard
+
+Read this first, then `docs/decisions.md` (what was decided and why) and `SECURITY.md` (trust model).
+**Every PR that changes behaviour, schema or a workflow also updates `docs/decisions.md`** (one dated entry) and this file when the structure changes.
+
+Never put secrets in this repo or in these docs: no API keys, service-role keys, tokens, passwords, print-agent keys or personal phone numbers.
+
+## What this is
+
+Internal operations dashboard for Decorit (curtains, fabrics, imports). Hebrew, right-to-left UI.
+Live at GitHub Pages (`elad-ux/Decorit-servise`); a move to `app.vilonot.co.il` is pending (PR 61).
+
+- **Frontend**: Vite + React 18 + TypeScript, `HashRouter`, no UI library, styles in `src/styles/global.css` (CSS variables: `--paper`, `--cream`, `--linen`, `--clay-*`, `--radius-md`, `--shadow-md` …). Runtime dependencies are only react, react-dom, react-router-dom: don't add packages without the owner's yes (e.g. the Excel export in `src/lib/xlsx.ts` is hand-written for this reason).
+- **API**: n8n webhooks under `/webhook/dashboard/…` on the n8n server (`src/lib/config.ts` → `ENDPOINTS`). The client calls `postAction(url, session_token, action, payload)` (`src/lib/api.ts`).
+- **Database**: Supabase Postgres. All tables have RLS on with no policies; only n8n (service role) reaches them.
+- **Print agent**: `print-agent/` — a Node script on the office Windows PC that polls n8n for cutting-slip print jobs.
+
+## Auth and permissions
+
+- Login: phone + WhatsApp OTP → `dashboard_sessions` row with `session_token`, `role`, `expires_at`. Token kept in `localStorage`.
+- Every n8n call re-validates the session. Client-side checks are UI only; the server enforces.
+- `authorized_users.role`: `admin` (bypasses all checks), `manager`, `warehouse`, `cutter`, `cutting_office`, `whatsapp`, and others managed in the Users page.
+- `role_permissions(role, feature_key)` decides what a non-admin role sees. Keys in use: `containers`, `users`, `products.view|edit`, `broadcast.contacts|templates|send|status`, `cutting.tasks.view|create|edit|report`, `cutting.catalog.manage`, `cutting.stock.update`, `cutting.settings.manage`, `sewing.view|edit`, `fleet.view|manage`.
+- `src/lib/modules.ts`: the Hub tiles and who sees them. A non-admin with exactly one area lands straight in it (`singleAreaPath`); cutters land on `/cutting/station`.
+
+## Modules (routes → backend)
+
+| Area | Routes | n8n workflow | Logic lives in |
+|---|---|---|---|
+| מכולות (containers) | `/containers`, `/containers/:id` | several "Dashboard API — Container…/Upload…/Parse BL" | n8n nodes |
+| תיקי מוצר (products) | `/products…` | Dashboard API — Product Files | Postgres `products_gateway` / `products_api` |
+| תפוצות (broadcast) | `/broadcast/contacts|templates|send|status` | Dashboard API — Broadcast Contacts / Templates / Send / Process Send Queue | n8n nodes + `bcard_*` functions (business-card intake by WhatsApp) |
+| חיתוך בד (cutting) | `/cutting`, `/cutting/station`, `/cutting/settings` | Dashboard API — Cutting, Print Agent, Print Key | n8n + `cutting_*` tables |
+| תפירות (sewing) | `/sewing`, `/sewing/:id`, `/sewing/settings`, `/sewing-print/:id` | Dashboard API — Sewing (forwards only) | Postgres `sewing_gateway` → `sewing_api` |
+| ניהול רכבים (fleet) | `/fleet` | Dashboard API — Fleet, Fleet Documents | Postgres `fleet_gateway` / `fleet_api` |
+| משתמשים / הרשאות / לוג | `/users`, `/permissions`, `/activity-log` | Manage Users, Manage Permissions | n8n |
+
+### Newer-module pattern (products, fleet, sewing) — use it for new modules
+
+1. A thin n8n workflow: Webhook → HTTP Request to `rpc/<module>_gateway` with the Supabase credential → Respond with `$json.body`, status `$json.http_status`.
+2. `<module>_gateway(session_token, action, payload)` (SECURITY DEFINER, `search_path = public, pg_temp`): checks the session, maps each action to a feature key, returns 401/403/400, then calls `<module>_api`.
+3. `EXECUTE` on these functions is granted to `service_role` only; revoked from `public`, `anon`, `authenticated`.
+4. Migrations go in `supabase/migrations/YYYYMMDDHHMMSS_name.sql` and are applied to production only after the owner says yes.
+
+### Sewing module specifics
+
+- Tables: `sewing_settings` (key/value), `sewing_workshops` (מפעל = internal, סרטור / יבגני / קסבה = external), `sewing_holidays`, `sewing_fabric_widths` (catalog + effective roll width per `cutting_fabrics` row), `sewing_orders`, `sewing_order_items`, `sewing_handoffs`, `sewing_status_log`.
+- Fabric calculation: `sewing_calc_item` (SQL) is mirrored line for line by `src/lib/sewingCalc.ts`. Change both; `scripts/sewing-calc-parity.mjs` compares them on 400 cases against a scratch database.
+- Due date: `sewing_add_business_days` — Sun–Thu, minus `sewing_holidays`, counting from the day after receipt.
+- Order number: year digit (last digit of the order year, or a fixed digit) + running counter `order_next_seq` that never resets.
+- Orderers (מזמינים): one list shared with the distribution list — contacts in categories "דקורטורים" and "תפירות". A new name typed in sewing is added to `broadcast_contacts` with no phone, inactive, in "תפירות". A contact without a phone is always inactive (trigger), so it is never sent to.
+
+### Broadcast specifics
+
+- `broadcast_contacts` (phone unique, may be null for sewing-added orderers), categories through `broadcast_contact_categories` (the old `category` text column is legacy).
+- A send targets `active = true and opted_out = false` contacts, filtered by category client-side in the workflow.
+
+## Database tables (public schema, by area)
+
+- Auth: `authorized_users`, `dashboard_sessions`, `otp_sessions`, `login_lockouts`, `role_permissions`, `push_subscriptions`
+- Containers: `containers`, `container_line_items`, `container_suppliers`, `container_bl_autofill`, `status_history`, `documents`, `document_extractions`, `upload_chunks`, `email_intake_*`
+- Products: `products`, `product_*`, `suppliers`
+- Broadcast: `broadcast_*`, `wa_inbound_log`, `chat_logs`
+- Cutting: `cutting_*`
+- Sewing: `sewing_*`
+- Fleet: `fleet_*`
+- Other: `daily_checkout_*`, `pending_actions`
+
+## Working on this repo
+
+- `npm install`, `npm run dev`, `npm run build` (runs `tsc --noEmit` then Vite). Run the build before every push.
+- Deploy: `.github/workflows/deploy.yml` builds and publishes GitHub Pages on every push to `main`. Merging is the deploy, so it waits for the owner's yes.
+- Testing SQL: apply the migrations to a local Postgres 16 scratch database with small stub tables for the parts outside the module, and test the gateway functions there before production.
+- Production changes (migrations, n8n workflows, data) only after the owner's yes. Check the result after applying (read-only queries).
+- UI copy is Hebrew. Dates are shown dd/mm/yyyy; time zone Asia/Jerusalem.
+- Don't put the n8n webhook-node ID in URLs (see `src/lib/config.ts`).
