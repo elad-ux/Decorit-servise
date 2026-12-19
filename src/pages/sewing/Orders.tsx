@@ -5,6 +5,7 @@ import { ApiError } from "../../lib/api";
 import Modal from "../../components/Modal";
 import SortableTh from "../../components/SortableTh";
 import { useSewing } from "../../components/SewingLayout";
+import OrdererPicker from "./OrdererPicker";
 import { type SortState, nextSort, sortRows } from "../../lib/tableSort";
 import {
   type FactoryLoad,
@@ -18,7 +19,6 @@ import {
   fmtNum,
   getFactoryLoad,
   listOrders,
-  suggestCustomers,
 } from "../../lib/sewing";
 
 type SortKey = "number" | "customer" | "date" | "due" | "status" | "wall";
@@ -51,6 +51,7 @@ export default function SewingOrders() {
 
   const [creating, setCreating] = useState<null | {
     customer_name: string;
+    customer_contact_id: string | null;
     customer_order_number: string;
     order_date: string;
     sewing_days: string;
@@ -58,7 +59,6 @@ export default function SewingOrders() {
   }>(null);
   const [saving, setSaving] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
-  const [suggestions, setSuggestions] = useState<string[]>([]);
 
   const defaultDays = lookups?.settings.default_sewing_days ?? "14";
 
@@ -89,14 +89,6 @@ export default function SewingOrders() {
   const lateCount = rows.filter((r) => r.is_late).length;
   const onSort = (k: SortKey) => setSort((cur) => nextSort(cur, k));
 
-  function onCustomerChange(v: string) {
-    setCreating((c) => (c ? { ...c, customer_name: v } : c));
-    if (v.trim().length < 2) return setSuggestions([]);
-    suggestCustomers(token, v.trim())
-      .then(setSuggestions)
-      .catch(() => setSuggestions([]));
-  }
-
   async function handleCreate(e: React.FormEvent) {
     e.preventDefault();
     if (!creating) return;
@@ -109,6 +101,7 @@ export default function SewingOrders() {
     try {
       const order = await createOrder(token, {
         customer_name: creating.customer_name.trim(),
+        customer_contact_id: creating.customer_contact_id ?? undefined,
         customer_order_number: creating.customer_order_number.trim() || undefined,
         order_date: creating.order_date,
         sewing_days: days,
@@ -137,8 +130,7 @@ export default function SewingOrders() {
             style={{ width: "auto" }}
             onClick={() => {
               setFormError(null);
-              setSuggestions([]);
-              setCreating({ customer_name: "", customer_order_number: "", order_date: todayIso(), sewing_days: defaultDays, notes: "" });
+              setCreating({ customer_name: "", customer_contact_id: null, customer_order_number: "", order_date: todayIso(), sewing_days: defaultDays, notes: "" });
             }}
           >
             + הזמנה חדשה
@@ -288,17 +280,12 @@ export default function SewingOrders() {
             </p>
             <div className="field">
               <label>שם המזמין</label>
-              <input
-                list="sewing-customer-suggestions"
-                value={creating.customer_name}
-                onChange={(e) => onCustomerChange(e.target.value)}
+              <OrdererPicker
+                token={token}
+                value={{ name: creating.customer_name, contactId: creating.customer_contact_id }}
+                onChange={(v) => setCreating((c) => (c ? { ...c, customer_name: v.name, customer_contact_id: v.contactId } : c))}
                 autoFocus
               />
-              <datalist id="sewing-customer-suggestions">
-                {suggestions.map((s) => (
-                  <option key={s} value={s} />
-                ))}
-              </datalist>
             </div>
             <div className="field">
               <label>מס' הזמנה של הלקוח</label>

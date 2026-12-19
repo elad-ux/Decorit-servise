@@ -202,6 +202,8 @@ export interface SewingOrder {
   id: string;
   order_number: number;
   customer_name: string;
+  /** The distribution-list contact this order is for (orderers list). */
+  customer_contact_id?: string | null;
   customer_order_number: string | null;
   order_date: string;
   sewing_days: number;
@@ -255,11 +257,28 @@ export const listOrders = (t: string, filter: { status?: string; q?: string; wor
   call<SewingOrderRow[]>(t, "list", filter);
 export const getOrder = (t: string, id: string) => call<SewingOrderDetail>(t, "get", { id });
 export const suggestCustomers = (t: string, q: string) => call<string[]>(t, "customers_suggest", { q });
+/** One orderer: a distribution-list contact (decorators, sewing-added, or already on an order). */
+export interface Orderer {
+  id: string;
+  name: string;
+  contact_name: string | null;
+  city: string | null;
+  active: boolean;
+  has_phone: boolean;
+  from_sewing: boolean;
+  orders: number;
+}
+export const listOrderers = (t: string) => call<Orderer[]>(t, "orderers");
+
+/** Case- and space-insensitive name key, matching the server's lookup. */
+export const ordererKey = (s: string) => s.trim().replace(/\s+/g, " ").toLowerCase();
+
 export const getFactoryLoad = (t: string) => call<FactoryLoad>(t, "factory_load");
 
 export interface OrderHeaderInput {
   id?: string;
   customer_name?: string;
+  customer_contact_id?: string;
   customer_order_number?: string;
   order_date?: string;
   sewing_days?: number;
