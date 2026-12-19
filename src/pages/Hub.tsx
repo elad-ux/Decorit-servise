@@ -53,6 +53,13 @@ const MODULES: ModuleCard[] = [
     available: true,
   },
   {
+    title: "תפירות",
+    description: "הזמנות תפירה, חישוב בד, שיבוץ למתפרות ומעקב מסירה",
+    requiredFeatureKeys: ["sewing.view", "sewing.edit"],
+    to: "/sewing",
+    available: true,
+  },
+  {
     title: "ניהול רכבים",
     description: "רמזור טסטים וביטוחים, רכבים מושבתים",
     requiredFeatureKeys: ["fleet.view", "fleet.manage"],

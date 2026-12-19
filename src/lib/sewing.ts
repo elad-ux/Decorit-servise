@@ -1,0 +1,352 @@
+import { ENDPOINTS } from "./config";
+import { postAction } from "./api";
+import type { Panel, SewingType } from "./sewingCalc";
+
+/**
+ * Sewing module (מודול תפירות). One n8n webhook; session, permissions
+ * (sewing.view / sewing.edit; numbering settings admin-only) and all logic
+ * live in the Postgres function sewing_gateway. See
+ * supabase/migrations/…_sewing_module_stage1.sql.
+ */
+function call<T>(sessionToken: string, action: string, payload?: unknown): Promise<T> {
+  return postAction<{ ok: true; data: T }>(ENDPOINTS.sewing, sessionToken, action, payload).then((res) => res.data);
+}
+
+export type SewingStatus =
+  | "draft"
+  | "awaiting_approval"
+  | "approved"
+  | "waiting_fabric"
+  | "cutting"
+  | "cut"
+  | "assigned"
+  | "delivered"
+  | "cancelled"
+  | "on_hold";
+
+/** The flow in order (1-8), then the two side states. */
+export const STATUS_FLOW: SewingStatus[] = [
+  "draft",
+  "awaiting_approval",
+  "approved",
+  "waiting_fabric",
+  "cutting",
+  "cut",
+  "assigned",
+  "delivered",
+];
+
+export const STATUS_LABEL: Record<SewingStatus, string> = {
+  draft: "טיוטה",
+  awaiting_approval: "ממתינה לאישור לקוח",
+  approved: "אושרה",
+  waiting_fabric: "ממתינה לבד",
+  cutting: "בחיתוך",
+  cut: "נחתך, ממתין לשיבוץ",
+  assigned: "שובץ",
+  delivered: "נמסרה",
+  cancelled: "בוטלה",
+  on_hold: "מוקפאת",
+};
+
+/** Reuses the pill colours the rest of the dashboard already defines. */
+export const STATUS_PILL: Record<SewingStatus, string> = {
+  draft: "pill-status-draft",
+  awaiting_approval: "pill-status-pending",
+  approved: "pill-status-approved",
+  waiting_fabric: "pill-status-blocked",
+  cutting: "pill-status-sending",
+  cut: "pill-status-queued",
+  assigned: "pill-status-scheduled",
+  delivered: "pill-status-delivered",
+  cancelled: "pill-status-cancelled",
+  on_hold: "pill-status-rejected",
+};
+
+export const SEWING_TYPE_OPTIONS: { value: SewingType; label: string }[] = [
+  { value: "banana", label: "פלדים בננה" },
+  { value: "regular", label: "פלדים רגיל" },
+  { value: "flat", label: "פלד שטוח" },
+  { value: "ring", label: "רינג" },
+  { value: "gather_tape", label: "סרט כיווץ" },
+  { value: "roman", label: "רומי" },
+  { value: "roman_soft", label: "רומי רך" },
+  { value: "roman_double", label: "רומי כפול" },
+  { value: "faux_roman", label: "דמוי רומי" },
+  { value: "austrian", label: "אוסטרי" },
+  { value: "london", label: "לונדוני" },
+];
+export const SEWING_TYPE_LABEL: Record<string, string> = Object.fromEntries(SEWING_TYPE_OPTIONS.map((o) => [o.value, o.label]));
+
+export const HEADING_OPTIONS = [
+  { value: "10", label: 'שטייף 10 ס"מ' },
+  { value: "12", label: 'שטייף 12 ס"מ' },
+  { value: "15", label: 'שטייף 15 ס"מ' },
+  { value: "no_wrap", label: "לא לעטוף" },
+] as const;
+
+export const HEM_OPTIONS = [
+  { value: "10", label: 'מכפלת 10 ס"מ' },
+  { value: "5", label: 'מכפלת 5 ס"מ' },
+  { value: "min", label: "מכפלת מינימום" },
+  { value: "none", label: "בלי מכפלת" },
+] as const;
+
+export const GATHER_SIDE_OPTIONS = [
+  { value: "right", label: "ימין" },
+  { value: "left", label: "שמאל" },
+  { value: "center", label: "אמצע" },
+] as const;
+
+export const CHANNEL_OPTIONS = [
+  { value: "whatsapp", label: "וואטסאפ" },
+  { value: "email", label: "מייל" },
+  { value: "other", label: "אחר" },
+] as const;
+export const CHANNEL_LABEL: Record<string, string> = Object.fromEntries(CHANNEL_OPTIONS.map((o) => [o.value, o.label]));
+
+export const UNIT_LABEL: Record<string, string> = { wall_m: "מטר קיר", sqm: 'מ"ר' };
+
+export interface SewingWorkshop {
+  id: string;
+  name: string;
+  kind: "internal" | "external";
+  active: boolean;
+  sort_order: number;
+  notes: string | null;
+}
+
+export interface SewingHoliday {
+  day: string;
+  name: string;
+}
+
+export interface SewingFabric {
+  id: string;
+  name: string;
+  roll_width_m: number | null;
+  effective_width_m: number | null;
+  colors: { id: string; color_name: string; in_stock: boolean }[];
+}
+
+export interface SewingLookups {
+  workshops: SewingWorkshop[];
+  holidays: SewingHoliday[];
+  settings: Record<string, string>;
+  fabrics: SewingFabric[];
+}
+
+export interface SewingItem {
+  id: string;
+  order_id: string;
+  line_no: number;
+  fabric_id: string | null;
+  fabric_color_id: string | null;
+  customer_fabric: boolean;
+  fabric_text: string | null;
+  roll_width_m: number | null;
+  fullness: number;
+  sewing_type: SewingType;
+  ring_color: string | null;
+  heading: string | null;
+  hem: string | null;
+  split: "whole" | "split";
+  gather_side: string | null;
+  panels: Panel[];
+  is_repair: boolean;
+  fabric_qty_calc: number | null;
+  fabric_qty_final: number | null;
+  sewing_qty_calc: number | null;
+  sewing_qty_final: number | null;
+  sewing_unit: "wall_m" | "sqm";
+  rings_calc: number | null;
+  calc_note: string | null;
+  workshop_id: string | null;
+  notes: string | null;
+  fabric_name?: string | null;
+  color_name?: string | null;
+  color_in_stock?: boolean | null;
+  workshop_name?: string | null;
+  workshop_kind?: "internal" | "external" | null;
+  factory_only?: boolean;
+}
+
+export interface SewingHandoff {
+  id: string;
+  order_id: string;
+  workshop_id: string;
+  handed_at: string | null;
+  expected_return: string | null;
+  returned_at: string | null;
+  packages_declared: number | null;
+  packages_counted: number | null;
+  received_by: string | null;
+  notes: string | null;
+  workshop_name: string;
+  workshop_kind: "internal" | "external";
+  package_mismatch: boolean;
+  wall_m: number | null;
+  sqm: number | null;
+  created_by_name?: string | null;
+}
+
+export interface SewingStatusLogEntry {
+  from_status: SewingStatus | null;
+  to_status: SewingStatus;
+  reason: string | null;
+  actor_name: string | null;
+  created_at: string;
+}
+
+export interface SewingOrder {
+  id: string;
+  order_number: number;
+  customer_name: string;
+  customer_order_number: string | null;
+  order_date: string;
+  sewing_days: number;
+  due_date: string;
+  status: SewingStatus;
+  status_reason: string | null;
+  approval_sent_at: string | null;
+  approval_sent_channel: string | null;
+  approved_at: string | null;
+  approved_channel: string | null;
+  approval_note: string | null;
+  notes: string | null;
+  delivered_at: string | null;
+  created_by: string;
+  created_at: string;
+  updated_by: string | null;
+  updated_at: string;
+  created_by_name?: string | null;
+  updated_by_name?: string | null;
+}
+
+export interface SewingOrderDetail extends SewingOrder {
+  items: SewingItem[];
+  handoffs: SewingHandoff[];
+  status_log: SewingStatusLogEntry[];
+  /** Present after an edit that sent an approved order back for the customer's approval. */
+  approval_reset?: boolean;
+}
+
+export interface SewingOrderRow extends SewingOrder {
+  lines: number;
+  fabric_qty: number | null;
+  wall_m: number | null;
+  sqm: number | null;
+  unassigned_lines: number;
+  workshops: string[];
+  package_mismatch: boolean;
+  out_at_workshop: boolean;
+  is_late: boolean;
+}
+
+export interface FactoryLoad {
+  wall_m: number;
+  sqm: number;
+  daily_min: number;
+  daily_max: number;
+}
+
+export const getLookups = (t: string) => call<SewingLookups>(t, "lookups");
+export const listOrders = (t: string, filter: { status?: string; q?: string; workshop_id?: string } = {}) =>
+  call<SewingOrderRow[]>(t, "list", filter);
+export const getOrder = (t: string, id: string) => call<SewingOrderDetail>(t, "get", { id });
+export const suggestCustomers = (t: string, q: string) => call<string[]>(t, "customers_suggest", { q });
+export const getFactoryLoad = (t: string) => call<FactoryLoad>(t, "factory_load");
+
+export interface OrderHeaderInput {
+  id?: string;
+  customer_name?: string;
+  customer_order_number?: string;
+  order_date?: string;
+  sewing_days?: number;
+  notes?: string;
+  approval_sent_channel?: string;
+  approved_channel?: string;
+  approval_note?: string;
+}
+export const createOrder = (t: string, input: OrderHeaderInput) => call<SewingOrderDetail>(t, "create", input);
+export const updateOrder = (t: string, input: OrderHeaderInput & { id: string }) => call<SewingOrderDetail>(t, "update", input);
+export const deleteOrder = (t: string, id: string) => call<{ id: string }>(t, "delete", { id });
+
+export interface ItemInput {
+  id?: string;
+  order_id: string;
+  fabric_id?: string | null;
+  fabric_color_id?: string | null;
+  customer_fabric: boolean;
+  fabric_text?: string;
+  roll_width_m?: number | null;
+  fullness: number;
+  sewing_type: SewingType;
+  ring_color?: string;
+  heading?: string;
+  hem?: string;
+  split: "whole" | "split";
+  gather_side?: string;
+  panels: Panel[];
+  is_repair: boolean;
+  fabric_qty_final?: number | null;
+  sewing_qty_final?: number | null;
+  workshop_id?: string | null;
+  notes?: string;
+}
+export const upsertItem = (t: string, input: ItemInput) => call<SewingOrderDetail>(t, "item_upsert", input);
+export const deleteItem = (t: string, id: string) => call<SewingOrderDetail>(t, "item_delete", { id });
+
+export const assignItems = (t: string, orderId: string, itemIds: string[], workshopId: string | null) =>
+  call<SewingOrderDetail>(t, "assign", { order_id: orderId, item_ids: itemIds, workshop_id: workshopId });
+
+export const setStatus = (
+  t: string,
+  id: string,
+  status: SewingStatus,
+  extra: { reason?: string; channel?: string; confirm_mismatch?: boolean } = {},
+) => call<SewingOrderDetail>(t, "set_status", { id, status, ...extra });
+
+export interface HandoffInput {
+  id?: string;
+  order_id: string;
+  workshop_id: string;
+  handed_at?: string | null;
+  expected_return?: string | null;
+  returned_at?: string | null;
+  packages_declared?: number | null;
+  packages_counted?: number | null;
+  received_by?: string;
+  notes?: string;
+}
+export const upsertHandoff = (t: string, input: HandoffInput) => call<SewingOrderDetail>(t, "handoff_upsert", input);
+export const deleteHandoff = (t: string, id: string) => call<SewingOrderDetail>(t, "handoff_delete", { id });
+
+export const upsertWorkshop = (t: string, input: Partial<SewingWorkshop> & { name: string }) =>
+  call<SewingWorkshop>(t, "workshop_upsert", input);
+export const addHoliday = (t: string, day: string, name: string) => call<{ day: string }>(t, "holiday_add", { day, name });
+export const deleteHoliday = (t: string, day: string) => call<{ day: string }>(t, "holiday_delete", { day });
+export const setFabricWidth = (t: string, fabricId: string, rollWidth: number | null, effectiveWidth: number | null) =>
+  call<unknown>(t, "fabric_width_set", { fabric_id: fabricId, roll_width_m: rollWidth, effective_width_m: effectiveWidth });
+export const setSetting = (t: string, key: string, value: string) => call<Record<string, string>>(t, "settings_set", { key, value });
+
+/** "12/01/2027" from an ISO date or timestamp; "—" when empty. */
+export function fmtDate(iso: string | null | undefined): string {
+  if (!iso) return "—";
+  const d = iso.length === 10 ? new Date(`${iso}T12:00:00`) : new Date(iso);
+  return d.toLocaleDateString("he-IL", { day: "2-digit", month: "2-digit", year: "numeric" });
+}
+
+/** "2.5" / "12" — at most two decimals, no trailing zeros. */
+export function fmtNum(n: number | null | undefined): string {
+  if (n === null || n === undefined) return "—";
+  return String(Math.round(Number(n) * 100) / 100);
+}
+
+/** The quantity that counts: the manual value when set, else the computed one. */
+export const finalFabric = (i: SewingItem) => i.fabric_qty_final ?? i.fabric_qty_calc;
+export const finalSewing = (i: SewingItem) => i.sewing_qty_final ?? i.sewing_qty_calc;
+
+export function panelsText(panels: Panel[]): string {
+  return panels.map((p) => `${p.qty > 1 ? `${p.qty} × ` : ""}${fmtNum(p.width)} × ${fmtNum(p.height)}`).join(" + ");
+}
