@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { NavLink, Outlet, useOutletContext } from "react-router-dom";
 import TopBar from "./TopBar";
+import BackToHub from "./BackToHub";
 import { useAuth } from "../lib/auth";
 import { myPermissions } from "../lib/permissions";
 import { getLookups, type SewingLookups } from "../lib/sewing";
@@ -76,9 +77,7 @@ export default function SewingLayout() {
       <div className="broadcast-page">
         <div className="broadcast-header">
           <h1 className="page-title">תפירות</h1>
-          <NavLink to="/" className="btn-link">
-            ↩ חזרה לתפריט
-          </NavLink>
+          <BackToHub />
         </div>
         {perm.loaded && !perm.canView ? (
           <div className="error-box">אין לך הרשאה למודול התפירות</div>

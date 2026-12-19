@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { Link } from "react-router-dom";
+import BackToHub from "../components/BackToHub";
 import { useAuth } from "../lib/auth";
 import { ApiError } from "../lib/api";
 import { myPermissions } from "../lib/permissions";
@@ -175,9 +175,7 @@ export default function Fleet() {
     <>
       <TopBar>
         <span className="whoami-name">{session?.name}</span>
-        <Link to="/" className="btn-link">
-          ↩ חזרה לתפריט
-        </Link>
+        <BackToHub />
       </TopBar>
       <div className="broadcast-page">
         <div className="broadcast-header">

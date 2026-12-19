@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { NavLink, Outlet, useOutletContext } from "react-router-dom";
 import TopBar from "./TopBar";
+import BackToHub from "./BackToHub";
 import { useAuth } from "../lib/auth";
 import { isStationOnly, myPermissions } from "../lib/permissions";
 
@@ -106,9 +107,7 @@ export default function CuttingLayout() {
         <div className="broadcast-header">
           <h1 className="page-title">חיתוך בד</h1>
           {permissions.loaded && !permissions.stationOnly && (
-            <NavLink to="/" className="btn-link">
-              ↩ חזרה לתפריט
-            </NavLink>
+            <BackToHub />
           )}
         </div>
         {/* Wait for permissions so tabs and their labels don't flicker/shift on load. */}
