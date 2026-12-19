@@ -273,6 +273,30 @@ export const listOrderers = (t: string) => call<Orderer[]>(t, "orderers");
 /** Case- and space-insensitive name key, matching the server's lookup. */
 export const ordererKey = (s: string) => s.trim().replace(/\s+/g, " ").toLowerCase();
 
+/** One sewing line for the Excel export. */
+export interface ExportItem {
+  order_id: string;
+  order_number: number;
+  customer_name: string;
+  line_no: number;
+  sewing_type: SewingType;
+  fabric_name: string | null;
+  color_name: string | null;
+  fabric_text: string | null;
+  customer_fabric: boolean;
+  fullness: number;
+  panels: Panel[];
+  is_repair: boolean;
+  split: "whole" | "split";
+  fabric_qty: number | null;
+  sewing_qty: number | null;
+  sewing_unit: "wall_m" | "sqm";
+  rings: number | null;
+  workshop_name: string | null;
+  notes: string | null;
+}
+export const exportItems = (t: string, ids: string[]) => call<ExportItem[]>(t, "export_items", { ids });
+
 export const getFactoryLoad = (t: string) => call<FactoryLoad>(t, "factory_load");
 
 export interface OrderHeaderInput {

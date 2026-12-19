@@ -19,7 +19,11 @@ import {
   fmtNum,
   getFactoryLoad,
   listOrders,
+  exportItems,
+  panelsText,
+  SEWING_TYPE_OPTIONS,
 } from "../../lib/sewing";
+import { downloadXlsx } from "../../lib/xlsx";
 
 type SortKey = "number" | "customer" | "date" | "due" | "status" | "wall";
 const SORT: Record<SortKey, (o: SewingOrderRow) => string | number | null> = {
@@ -32,6 +36,17 @@ const SORT: Record<SortKey, (o: SewingOrderRow) => string | number | null> = {
 };
 
 const todayIso = () => new Date().toLocaleDateString("en-CA", { timeZone: "Asia/Jerusalem" });
+
+type DateField = "order_date" | "due_date" | "delivered_at";
+const DATE_FIELDS: { value: DateField; label: string }[] = [
+  { value: "order_date", label: "תאריך קבלה" },
+  { value: "due_date", label: "תאריך יעד" },
+  { value: "delivered_at", label: "תאריך מסירה" },
+];
+/** YYYY-MM-DD of a date or timestamp, in Israel time. */
+const dayOf = (v: string | null | undefined) =>
+  !v ? null : v.length === 10 ? v : new Date(v).toLocaleDateString("en-CA", { timeZone: "Asia/Jerusalem" });
+const TYPE_LABEL = Object.fromEntries(SEWING_TYPE_OPTIONS.map((o) => [o.value, o.label])) as Record<string, string>;
 
 export default function SewingOrders() {
   const { session } = useAuth();
@@ -48,6 +63,10 @@ export default function SewingOrders() {
   const [lateOnly, setLateOnly] = useState(false);
   const [sort, setSort] = useState<SortState<SortKey> | null>(null);
   const [load, setLoad] = useState<FactoryLoad | null>(null);
+  const [dateField, setDateField] = useState<DateField>("order_date");
+  const [dateFrom, setDateFrom] = useState("");
+  const [dateTo, setDateTo] = useState("");
+  const [exporting, setExporting] = useState(false);
 
   const [creating, setCreating] = useState<null | {
     customer_name: string;
@@ -85,7 +104,15 @@ export default function SewingOrders() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [statusFilter, q, workshopId]);
 
-  const shown = useMemo(() => sortRows(lateOnly ? rows.filter((r) => r.is_late) : rows, sort, SORT), [rows, sort, lateOnly]);
+  const shown = useMemo(() => {
+    const byDate = (r: SewingOrderRow) => {
+      if (!dateFrom && !dateTo) return true;
+      const d = dayOf(r[dateField]);
+      if (!d) return false;
+      return (!dateFrom || d >= dateFrom) && (!dateTo || d <= dateTo);
+    };
+    return sortRows(rows.filter((r) => (!lateOnly || r.is_late) && byDate(r)), sort, SORT);
+  }, [rows, sort, lateOnly, dateField, dateFrom, dateTo]);
   const lateCount = rows.filter((r) => r.is_late).length;
   const onSort = (k: SortKey) => setSort((cur) => nextSort(cur, k));
 
@@ -112,6 +139,50 @@ export default function SewingOrders() {
       setFormError(err instanceof ApiError ? err.message : "שגיאה ביצירת ההזמנה");
     } finally {
       setSaving(false);
+    }
+  }
+
+  async function handleExport() {
+    if (shown.length === 0) return;
+    setExporting(true);
+    setError(null);
+    try {
+      const items = await exportItems(token, shown.map((o) => o.id));
+      const statusOf = (o: SewingOrderRow) => STATUS_LABEL[o.status] ?? o.status;
+      downloadXlsx(`הזמנות_תפירה_${todayIso()}.xlsx`, [
+        {
+          name: "הזמנות",
+          headers: [
+            "מס' הזמנה", "מזמין", "מס' הזמנה של הלקוח", "תאריך קבלה", "ימי תפירה", "תאריך יעד", "סטטוס",
+            "שורות", "בד (מ')", "מטר קיר", 'מ"ר', "מתפרות", "שורות לא משובצות", "באיחור", "נמסרה", "הערות",
+          ],
+          widths: [11, 28, 16, 12, 10, 12, 20, 8, 10, 10, 8, 22, 12, 8, 12, 40],
+          rows: shown.map((o) => [
+            o.order_number, o.customer_name, o.customer_order_number, { date: o.order_date }, o.sewing_days, { date: o.due_date },
+            statusOf(o), o.lines, o.fabric_qty, o.wall_m, o.sqm, o.workshops.join(", "), o.unassigned_lines,
+            o.is_late ? "כן" : "", o.delivered_at ? { date: dayOf(o.delivered_at) ?? "" } : null, o.notes,
+          ]),
+        },
+        {
+          name: "שורות תפירה",
+          headers: [
+            "מס' הזמנה", "מזמין", "שורה", "סוג תפירה", "בד", "צבע", "מידות (רוחב × גובה)", "פולט", "חצוי",
+            "בד (מ')", "כמות תפירה", "יחידה", "טבעות", "מתפרה", "תיקון", "הערות",
+          ],
+          widths: [11, 28, 7, 16, 24, 14, 30, 7, 7, 10, 11, 9, 8, 14, 7, 40],
+          rows: items.map((i) => [
+            i.order_number, i.customer_name, i.line_no, TYPE_LABEL[i.sewing_type] ?? i.sewing_type,
+            i.customer_fabric ? `בד לקוח${i.fabric_text ? `: ${i.fabric_text}` : ""}` : i.fabric_name ?? i.fabric_text,
+            i.color_name, panelsText(i.panels ?? []), i.fullness, i.split === "split" ? "כן" : "",
+            i.fabric_qty, i.sewing_qty, i.sewing_unit === "sqm" ? 'מ"ר' : "מטר קיר", i.rings, i.workshop_name,
+            i.is_repair ? "כן" : "", i.notes,
+          ]),
+        },
+      ]);
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : "הייצוא נכשל");
+    } finally {
+      setExporting(false);
     }
   }
 
@@ -192,6 +263,36 @@ export default function SewingOrders() {
             ))}
           </select>
         </div>
+        <div className="field" style={{ maxWidth: 160 }}>
+          <select value={dateField} onChange={(e) => setDateField(e.target.value as DateField)} aria-label="לפי תאריך">
+            {DATE_FIELDS.map((d) => (
+              <option key={d.value} value={d.value}>
+                {d.label}
+              </option>
+            ))}
+          </select>
+        </div>
+        <div className="field" style={{ maxWidth: 170 }}>
+          <input type="date" value={dateFrom} onChange={(e) => setDateFrom(e.target.value)} aria-label="מתאריך" title="מתאריך" />
+        </div>
+        <div className="field" style={{ maxWidth: 170 }}>
+          <input type="date" value={dateTo} onChange={(e) => setDateTo(e.target.value)} aria-label="עד תאריך" title="עד תאריך" />
+        </div>
+        {(dateFrom || dateTo) && (
+          <button type="button" className="btn-link" style={{ marginBottom: "1rem" }} onClick={() => { setDateFrom(""); setDateTo(""); }}>
+            ניקוי תאריכים
+          </button>
+        )}
+        <button
+          type="button"
+          className="btn btn-sm"
+          style={{ width: "auto", marginBottom: "1rem", marginInlineStart: "auto" }}
+          disabled={exporting || loading || shown.length === 0}
+          onClick={() => void handleExport()}
+          title="מייצא את ההזמנות שמוצגות כרגע, לפי הסינון"
+        >
+          {exporting ? "מייצא..." : `ייצוא לאקסל (${shown.length})`}
+        </button>
       </div>
 
       {error && <div className="error-box">{error}</div>}
