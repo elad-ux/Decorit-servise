@@ -3,8 +3,9 @@
 //
 //   PSQL="psql postgres://…" node --experimental-strip-types scripts/sewing-calc-parity.mjs
 //
-// Needs a database where the sewing migration was applied (a local scratch
-// database is enough; the function is pure).
+// Needs a database where the sewing migrations were applied (a local scratch
+// database is enough). Cases without params use the calc_* settings, so run it
+// where those are still the defaults.
 import { execFileSync } from "node:child_process";
 import { calcItem } from "../src/lib/sewingCalc.ts";
 
@@ -25,6 +26,14 @@ for (let i = 0; i < 400; i++) {
     split: pick(["whole", "split"]),
     is_repair: rnd() < 0.05,
     panels,
+    // Half the cases use other allowances, as an admin could set them; the rest use the defaults.
+    ...(rnd() < 0.5 ? {} : { params: {
+      curtain_height_add: pick([0.2, 0.3, 0.35, 0.4]),
+      roman_height_add: pick([0.2, 0.25, 0.3]),
+      roman_width_add: pick([0.2, 0.3, 0.35]),
+      faux_roman_width_add: pick([0.1, 0.18, 0.25]),
+      ring_spacing: pick([0.12, 0.15, 0.2]),
+    } }),
   });
 }
 // Fixed cases from real orders.

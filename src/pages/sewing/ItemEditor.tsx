@@ -1,7 +1,7 @@
 import { useMemo, useState } from "react";
 import Modal from "../../components/Modal";
 import { ApiError } from "../../lib/api";
-import { FACTORY_ONLY_TYPES, type Panel, type SewingType, calcItem } from "../../lib/sewingCalc";
+import { FACTORY_ONLY_TYPES, type Panel, type SewingType, calcItem, calcParamsFromSettings } from "../../lib/sewingCalc";
 import {
   GATHER_SIDE_OPTIONS,
   HEADING_OPTIONS,
@@ -68,6 +68,7 @@ export default function ItemEditor({ orderId, item, lookups, resetsApproval, onS
   const workshop = lookups.workshops.find((w) => w.id === item?.workshop_id) ?? null;
   const factoryOnly = FACTORY_ONLY_TYPES.includes(sewingType);
 
+  const calcParams = useMemo(() => calcParamsFromSettings(lookups.settings), [lookups.settings]);
   const parsedPanels: Panel[] = panels.map((p) => ({ width: num(p.width) ?? 0, height: num(p.height) ?? 0, qty: num(p.qty) ?? 1 }));
   const calc = useMemo(
     () =>
@@ -78,9 +79,10 @@ export default function ItemEditor({ orderId, item, lookups, resetsApproval, onS
         split,
         is_repair: isRepair,
         panels: parsedPanels,
+        params: calcParams,
       }),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [sewingType, fullness, widthUsed, split, isRepair, JSON.stringify(parsedPanels)],
+    [sewingType, fullness, widthUsed, split, isRepair, JSON.stringify(parsedPanels), calcParams],
   );
 
   const setPanel = (i: number, k: keyof PanelForm, v: string) =>

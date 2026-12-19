@@ -15,6 +15,8 @@
  *  - Line total rounded: fraction <= 0.10 down, <= 0.50 to .50, above .50 up.
  *  - Sewing quantity: m² for the roman family and faux roman, wall metres otherwise.
  *  - Rings: one per 15 cm of curtain width, even count per part (חצוי = two parts).
+ * The allowances (0.30, 0.25, 0.30, 0.18, 0.15 above) are admin settings
+ * (sewing_settings calc_*); pass them as `params`, the defaults are used otherwise.
  */
 
 export type SewingType =
@@ -36,6 +38,41 @@ export interface Panel {
   qty: number;
 }
 
+/** Allowances in metres. Server keys: sewing_settings calc_* (see calcParamsFromSettings). */
+export interface CalcParams {
+  curtain_height_add: number;
+  roman_height_add: number;
+  roman_width_add: number;
+  faux_roman_width_add: number;
+  ring_spacing: number;
+}
+
+export const DEFAULT_CALC_PARAMS: CalcParams = {
+  curtain_height_add: 0.3,
+  roman_height_add: 0.25,
+  roman_width_add: 0.3,
+  faux_roman_width_add: 0.18,
+  ring_spacing: 0.15,
+};
+
+export const CALC_SETTING_KEYS: Record<keyof CalcParams, string> = {
+  curtain_height_add: "calc_curtain_height_add_m",
+  roman_height_add: "calc_roman_height_add_m",
+  roman_width_add: "calc_roman_width_add_m",
+  faux_roman_width_add: "calc_faux_roman_width_add_m",
+  ring_spacing: "calc_ring_spacing_m",
+};
+
+/** Reads the allowances from the module settings (lookups.settings), falling back to the defaults. */
+export function calcParamsFromSettings(settings: Record<string, string> | undefined): CalcParams {
+  const out = { ...DEFAULT_CALC_PARAMS };
+  for (const k of Object.keys(CALC_SETTING_KEYS) as (keyof CalcParams)[]) {
+    const v = Number(settings?.[CALC_SETTING_KEYS[k]]);
+    if (settings?.[CALC_SETTING_KEYS[k]] !== undefined && settings[CALC_SETTING_KEYS[k]] !== "" && Number.isFinite(v)) out[k] = v;
+  }
+  return out;
+}
+
 export interface CalcInput {
   sewing_type: SewingType;
   fullness: number;
@@ -43,6 +80,7 @@ export interface CalcInput {
   split: "whole" | "split";
   is_repair: boolean;
   panels: Panel[];
+  params?: Partial<CalcParams>;
 }
 
 export interface CalcResult {
@@ -60,7 +98,8 @@ export const FACTORY_ONLY_TYPES: SewingType[] = ["ring", "roman", "roman_soft", 
 
 /** Avoids 3.10 reading as 3.1000000000000014 before a threshold check. */
 const r4 = (n: number) => Math.round(n * 10000) / 10000;
-const r2 = (n: number) => Math.round(n * 100) / 100;
+/** Two decimals, half up like Postgres numeric (58.845 → 58.85, which plain Math.round gets wrong). */
+const r2 = (n: number) => Math.round(Number((n * 100).toFixed(6))) / 100;
 
 export function roundFabric(p: number): number {
   const i = Math.floor(p);
@@ -77,6 +116,7 @@ export function calcItem(input: CalcInput): CalcResult {
   const parts = input.split === "split" ? 2 : 1;
   const isSqm = SQM_TYPES.includes(t);
   const unit = isSqm ? "sqm" : "wall_m";
+  const P = { ...DEFAULT_CALC_PARAMS, ...(input.params ?? {}) };
 
   if (!input.panels || input.panels.length === 0) {
     return { fabric_qty: null, fabric_raw: null, sewing_qty: null, sewing_unit: unit, rings: null, note: "אין מידות" };
@@ -98,7 +138,7 @@ export function calcItem(input: CalcInput): CalcResult {
     sew += isSqm ? w * h * q : w * q;
 
     if (t === "ring") {
-      let partRings = Math.ceil(r4(w / parts / 0.15));
+      let partRings = Math.ceil(r4(w / parts / P.ring_spacing));
       if (partRings % 2 === 1) partRings += 1;
       rings += partRings * parts * q;
     }
@@ -108,15 +148,15 @@ export function calcItem(input: CalcInput): CalcResult {
     if (t === "austrian" || t === "london") {
       fabric += w * f * q;
     } else if (t === "faux_roman") {
-      fabric += (w + 0.18) * q;
+      fabric += (w + P.faux_roman_width_add) * q;
     } else if (ROMAN_TYPES.includes(t)) {
       if (wRoll === null) needWidth = true;
-      else if (wRoll >= h + 0.25) fabric += (w + 0.3) * q;
-      else fabric += (h + 0.25) * Math.ceil(r4((w + 0.3) / wRoll)) * q;
+      else if (wRoll >= h + P.roman_height_add) fabric += (w + P.roman_width_add) * q;
+      else fabric += (h + P.roman_height_add) * Math.ceil(r4((w + P.roman_width_add) / wRoll)) * q;
     } else {
       if (wRoll === null) needWidth = true;
-      else if (wRoll >= h + 0.3) fabric += w * f * q;
-      else fabric += (h + 0.3) * Math.ceil(r4((w * f) / wRoll)) * q;
+      else if (wRoll >= h + P.curtain_height_add) fabric += w * f * q;
+      else fabric += (h + P.curtain_height_add) * Math.ceil(r4((w * f) / wRoll)) * q;
     }
   }
 

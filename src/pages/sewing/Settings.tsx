@@ -12,6 +12,14 @@ const SETTING_FIELDS: { key: string; label: string; hint: string }[] = [
   { key: "factory_daily_max_wall_m", label: "קיבולת מפעל: מקסימום מטר קיר ליום", hint: "" },
 ];
 
+const CALC_FIELDS: { key: string; label: string; hint: string }[] = [
+  { key: "calc_curtain_height_add_m", label: "וילון: תוספת לגובה (מכפלה + כותרת)", hint: "פלדים, שטוח, רינג, סרט כיווץ. בד גבוה = רוחב הגליל לפחות הגובה ועוד התוספת" },
+  { key: "calc_roman_height_add_m", label: "רומי: תוספת לגובה", hint: "בבד צר כל רוחב הוא הגובה ועוד התוספת. גם הסף לבד גבוה ברומי" },
+  { key: "calc_roman_width_add_m", label: "רומי: תוספת לרוחב", hint: "לכל יחידה" },
+  { key: "calc_faux_roman_width_add_m", label: "דמוי רומי: תוספת לרוחב", hint: "לכל יחידה" },
+  { key: "calc_ring_spacing_m", label: "רינג: מרווח בין טבעות", hint: "מספר הטבעות מעוגל למספר זוגי בכל חלק" },
+];
+
 export default function SewingSettings() {
   const { session } = useAuth();
   const token = session?.sessionToken ?? "";
@@ -75,6 +83,42 @@ export default function SewingSettings() {
                   style={{ width: "auto", marginBottom: "1rem" }}
                   disabled={busy || draft === current}
                   onClick={() => void act(() => setSetting(token, f.key, draft.trim()), "ההגדרה נשמרה")}
+                >
+                  שמירה
+                </button>
+              </div>
+            );
+          })}
+        </section>
+      )}
+
+      {isAdmin && (
+        <section className="card" style={{ marginBottom: "1rem" }}>
+          <h3 className="section-title">חישוב בד: מכפלות ותוספות (מנהל בלבד)</h3>
+          <p className="muted" style={{ marginTop: 0 }}>
+            במטרים. שינוי מחשב מחדש את השורות בהזמנות שבטיוטה או ממתינות לאישור. הזמנות שאושרו שומרות על הכמויות שלהן.
+          </p>
+          {CALC_FIELDS.map((f) => {
+            const current = lookups.settings[f.key] ?? "";
+            const draft = settingDraft[f.key] ?? current;
+            return (
+              <div key={f.key} className="form-row" style={{ gap: "0.75rem", alignItems: "flex-end" }}>
+                <div className="field" style={{ maxWidth: 360 }}>
+                  <label>{f.label}</label>
+                  <input inputMode="decimal" value={draft} onChange={(e) => setSettingDraft({ ...settingDraft, [f.key]: e.target.value })} />
+                  {f.hint && <small className="muted">{f.hint}</small>}
+                </div>
+                <button
+                  type="button"
+                  className="btn btn-sm"
+                  style={{ width: "auto", marginBottom: "1rem" }}
+                  disabled={busy || draft === current}
+                  onClick={() =>
+                    void act(async () => {
+                      const res = await setSetting(token, f.key, draft.trim().replace(",", "."));
+                      return res;
+                    }, "ההגדרה נשמרה, והשורות הפתוחות חושבו מחדש")
+                  }
                 >
                   שמירה
                 </button>
@@ -203,6 +247,7 @@ export default function SewingSettings() {
         <h3 className="section-title">רוחב גליל לפי בד</h3>
         <p className="muted" style={{ marginTop: 0 }}>
           חישוב הבד משתמש ברוחב בפועל (למשל טוני: 3.00 בקטלוג, 2.90 בפועל). כשאין רוחב בפועל, החישוב לוקח את רוחב הקטלוג.
+          בד ששמו מסתיים ברוחב (למשל "אבידור 3.00") מקבל את רוחב הקטלוג מהשם, גם כשמוסיפים בד חדש. רוחב שכבר הוזן לא משתנה.
         </p>
         <div className="field" style={{ maxWidth: 320 }}>
           <input placeholder="חיפוש בד" value={fabricQ} onChange={(e) => setFabricQ(e.target.value)} />
