@@ -6,7 +6,8 @@ export interface BroadcastContact {
   id: string;
   business_name: string;
   contact_name: string | null;
-  phone: string;
+  /** null for an orderer added from the sewing module, until someone fills it in. */
+  phone: string | null;
   city: string | null;
   /**
    * A contact can belong to several categories (many-to-many via
@@ -272,7 +273,7 @@ export function downloadContactsCsv(rowsToExport: BroadcastContact[]) {
   const rows = rowsToExport.map((c) => [
     c.business_name,
     c.contact_name ?? "",
-    c.phone,
+    c.phone ?? "",
     c.city ?? "",
     c.categories.map((cat) => cat.name).join("; "),
     c.active ? "כן" : "לא",

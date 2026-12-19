@@ -2162,3 +2162,21 @@ tbody tr.row-urgent:hover {
     display: none !important;
   }
 }
+
+/* ---------- sewing: orderer picker ---------- */
+.orderer-picker { position: relative; }
+.orderer-list {
+  position: absolute; inset-inline: 0; top: 100%; z-index: 20;
+  margin: 2px 0 0; padding: 0.25rem 0; list-style: none;
+  background: var(--paper); border: 1px solid var(--linen);
+  border-radius: var(--radius-md); box-shadow: var(--shadow-md);
+  max-height: 16rem; overflow-y: auto;
+}
+.orderer-list button {
+  display: flex; justify-content: space-between; gap: 0.75rem; width: 100%;
+  padding: 0.45rem 0.75rem; border: 0; background: none; text-align: start;
+  font: inherit; cursor: pointer;
+}
+.orderer-list button:hover, .orderer-list button.selected { background: var(--cream); }
+.orderer-list .muted { font-size: 0.85em; white-space: nowrap; }
+.orderer-hint { margin: 0.3rem 0 0; font-size: 0.85em; }

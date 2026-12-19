@@ -142,7 +142,7 @@ export default function BroadcastContacts() {
       return (
         c.business_name.toLowerCase().includes(q) ||
         (c.contact_name ?? "").toLowerCase().includes(q) ||
-        c.phone.includes(q)
+        (c.phone ?? "").includes(q)
       );
     });
   }, [contacts, search, cityFilter, categoryFilter]);
@@ -248,7 +248,7 @@ export default function BroadcastContacts() {
             id: c.id,
             business_name: c.business_name,
             contact_name: c.contact_name,
-            phone: c.phone,
+            phone: c.phone ?? "",
             city: c.city,
             category_ids: next,
           });
@@ -312,6 +312,10 @@ export default function BroadcastContacts() {
   }
 
   async function handleToggleActive(c: BroadcastContact) {
+    if (!c.active && !c.phone) {
+      setError(`ל${c.business_name} אין טלפון. אפשר להוסיף אותו בעריכה ואז להפעיל.`);
+      return;
+    }
     try {
       await setContactActive(sessionToken, c.id, !c.active);
       await load();
@@ -332,6 +336,10 @@ export default function BroadcastContacts() {
 
   /** Undoes whichever archived state(s) a contact has — "לא פעיל" and "הוסר" are independent flags, so a contact can carry either or both. */
   async function handleRestore(c: BroadcastContact) {
+    if (!c.active && !c.phone) {
+      setError(`ל${c.business_name} אין טלפון. אפשר להוסיף אותו בעריכה ואז לשחזר.`);
+      return;
+    }
     try {
       if (!c.active) await setContactActive(sessionToken, c.id, true);
       if (c.opted_out) await reactivateContact(sessionToken, c.id);
@@ -522,7 +530,7 @@ export default function BroadcastContacts() {
                   </td>
                   <td>{c.business_name}</td>
                   <td>{c.contact_name || "—"}</td>
-                  <td className="mono">{c.phone}</td>
+                  <td className="mono">{c.phone || "—"}</td>
                   <td>{c.city || "—"}</td>
                   <td>
                     {c.categories.length === 0 ? (
@@ -565,6 +573,23 @@ export default function BroadcastContacts() {
                   <td>
                     {showArchived ? (
                       <>
+                        <button
+                          type="button"
+                          className="btn-link"
+                          onClick={() =>
+                            setEditing({
+                              id: c.id,
+                              business_name: c.business_name,
+                              contact_name: c.contact_name ?? "",
+                              phone: c.phone ?? "",
+                              city: c.city ?? "",
+                              categoryIds: c.categories.map((cat) => cat.id),
+                            })
+                          }
+                        >
+                          עריכה
+                        </button>
+                        {" · "}
                         <button type="button" className="btn-link" onClick={() => void handleRestore(c)}>
                           שחזור
                         </button>
@@ -583,7 +608,7 @@ export default function BroadcastContacts() {
                               id: c.id,
                               business_name: c.business_name,
                               contact_name: c.contact_name ?? "",
-                              phone: c.phone,
+                              phone: c.phone ?? "",
                               city: c.city ?? "",
                               categoryIds: c.categories.map((cat) => cat.id),
                             })
