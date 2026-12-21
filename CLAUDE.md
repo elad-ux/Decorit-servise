@@ -19,9 +19,10 @@ Live at GitHub Pages (`elad-ux/Decorit-servise`); a move to `app.vilonot.co.il` 
 
 - Login: phone + WhatsApp OTP → `dashboard_sessions` row with `session_token`, `role`, `expires_at`. Token kept in `localStorage`.
 - Every n8n call re-validates the session. Client-side checks are UI only; the server enforces.
-- `authorized_users.role`: `admin` (bypasses all checks), `manager`, `warehouse`, `cutter`, `cutting_office`, `whatsapp`, and others managed in the Users page.
-- `role_permissions(role, feature_key)` decides what a non-admin role sees. Keys in use: `containers`, `users`, `products.view|edit`, `broadcast.contacts|templates|send|status`, `cutting.tasks.view|create|edit|report`, `cutting.catalog.manage`, `cutting.stock.update`, `cutting.settings.manage`, `sewing.view|edit`, `fleet.view|manage`.
-- `src/lib/modules.ts`: the Hub tiles and who sees them. A non-admin with exactly one area lands straight in it (`singleAreaPath`); cutters land on `/cutting/station`.
+- `authorized_users.role`: `admin` (bypasses all checks), `manager`, `warehouse`, `cutter`, `cutting_office`, `whatsapp`, `counter` (סופר מלאי: `inventory.count` only), and others managed in the Users page.
+- `role_permissions(role, feature_key)` decides what a non-admin role sees. Keys in use: `containers`, `users`, `products.view|edit`, `broadcast.contacts|templates|send|status`, `cutting.tasks.view|create|edit|report`, `cutting.catalog.manage`, `cutting.stock.update`, `cutting.settings.manage`, `sewing.view|edit`, `fleet.view|manage`, `inventory.count|manage`.
+- `user_feature_grants(user_id → authorized_users.id ON DELETE CASCADE, feature_key)`: a per-user grant on top of the role. Only `inventory.count` so far; only admin grants (checkbox "סופר מלאי" in Users). Read by `inventory_gateway`, which also requires the user to be `active`.
+- `src/lib/modules.ts`: the Hub tiles and who sees them. A non-admin with exactly one area lands straight in it (`singleAreaPath`); cutters land on `/cutting/station`; a count-only user (`isCountOnly`, or role `counter`) is kept on `/inventory/count` by `StationOnlyGate`.
 
 ## Modules (routes → backend)
 
@@ -33,6 +34,7 @@ Live at GitHub Pages (`elad-ux/Decorit-servise`); a move to `app.vilonot.co.il` 
 | חיתוך בד (cutting) | `/cutting`, `/cutting/station`, `/cutting/settings` | Dashboard API — Cutting, Print Agent, Print Key | n8n + `cutting_*` tables |
 | תפירות (sewing) | `/sewing`, `/sewing/:id`, `/sewing/settings`, `/sewing-print/:id` | Dashboard API — Sewing (forwards only) | Postgres `sewing_gateway` → `sewing_api` |
 | ניהול רכבים (fleet) | `/fleet` | Dashboard API — Fleet, Fleet Documents | Postgres `fleet_gateway` / `fleet_api` |
+| ספירת מלאי (inventory) | `/inventory`, `/inventory/count[/:id]`, `/inventory/review/:id`, `/inventory/items`, `/inventory/import`, `/inventory/scanner-test` | Dashboard API — Inventory (⏳ not created yet) | Postgres `inventory_gateway` → `inventory_api` |
 | משתמשים / הרשאות / לוג | `/users`, `/permissions`, `/activity-log` | Manage Users, Manage Permissions | n8n |
 
 ### Newer-module pattern (products, fleet, sewing) — use it for new modules
@@ -52,6 +54,14 @@ Live at GitHub Pages (`elad-ux/Decorit-servise`); a move to `app.vilonot.co.il` 
 - Moving lines between workshops (`assign`): allowed until delivered/cancelled; factory-only types can't go external. The gateway logs each move in `sewing_status_log` with `event = 'assign'` and returns `stale_handoffs` (open handoffs whose workshop has no lines left) for the screen to offer closing.
 - Orderers (מזמינים): one list shared with the distribution list — contacts in categories "דקורטורים" and "תפירות". A new name typed in sewing is added to `broadcast_contacts` with no phone, inactive, in "תפירות". A contact without a phone is always inactive (trigger), so it is never sent to.
 
+### Inventory specifics
+
+- **No item data in this repo** (public): no item list, barcodes, CSV/JSON with data, photos or counts, not even in tests or seeds. Tests use invented items. The catalog reaches production only through the import screen.
+- Tables: `inventory_items` (from the Hashavshevet CSV; `custom_name` / `status_override` are Decorit-only and survive re-import), `inventory_barcode_links` (unknown barcode → item, set by a manager), `inventory_counts`, `inventory_count_zones`, `inventory_count_lines` (one row per scan or set; id made on the device so a resend is ignored; voided rows kept), `inventory_unknown_notes`, `inventory_imports` / `inventory_import_rows` (staging), `inventory_settings` (catalog version).
+- The device keeps the catalog and a queue of operations in IndexedDB (`src/lib/inventoryStore.ts`); the screen is server snapshot + local queue (`src/lib/inventoryLines.ts`). Barcode matching: `src/lib/inventoryMatch.ts`; scanner input (keyboard wedge, Hebrew layout, no-suffix idle accept): `src/lib/inventoryScanner.ts`.
+- Excel for Hashavshevet: `src/lib/inventoryExport.ts` (sheet "ספירה": date, warehouse, item key as text, original name, quantity; unknown barcodes only in their own sheet).
+- Tests (scratch DB only): `scripts/inventory-gateway-test.sql` (with `scripts/inventory-test-stubs.sql`), `scripts/inventory-client-test.mjs` + `scripts/inventory-xlsx-check.py`, `scripts/inventory-e2e.mjs` (built app in Chromium, API answered by the local gateway).
+
 ### Broadcast specifics
 
 - `broadcast_contacts` (phone unique, may be null for sewing-added orderers), categories through `broadcast_contact_categories` (the old `category` text column is legacy).
@@ -66,6 +76,7 @@ Live at GitHub Pages (`elad-ux/Decorit-servise`); a move to `app.vilonot.co.il` 
 - Cutting: `cutting_*`
 - Sewing: `sewing_*`
 - Fleet: `fleet_*`
+- Inventory: `inventory_*`, `user_feature_grants`
 - Other: `daily_checkout_*`, `pending_actions`
 
 ## Working on this repo

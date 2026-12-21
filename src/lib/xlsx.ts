@@ -4,7 +4,11 @@
  * The zip is written uncompressed (STORE), which every Excel version opens.
  */
 
-export type XlsxValue = string | number | null | undefined | { date: string };
+/**
+ * { date } = a real date cell; { qty } = a number shown with up to 3 decimals
+ * (fabric in metres), so 1.5 stays 1.5 and 1.234 is not rounded on screen.
+ */
+export type XlsxValue = string | number | null | undefined | { date: string } | { qty: number };
 
 export interface XlsxSheet {
   name: string;
@@ -44,10 +48,14 @@ function dateSerial(iso: string): number | null {
   return (Date.UTC(+m[1], +m[2] - 1, +m[3]) - Date.UTC(1899, 11, 30)) / 86400000;
 }
 
-// Style ids, matching styles.xml below: 0 plain, 1 bold header, 2 date, 3 number with 2 decimals.
+// Style ids, matching styles.xml below: 0 plain, 1 bold header, 2 date, 3 number with 2 decimals, 4 up to 3 decimals.
 function cellXml(ref: string, v: XlsxValue, header = false): string {
   if (v === null || v === undefined || v === "") return "";
   if (header) return `<c r="${ref}" s="1" t="inlineStr"><is><t xml:space="preserve">${esc(String(v))}</t></is></c>`;
+  if (typeof v === "object" && "qty" in v) {
+    if (!Number.isFinite(v.qty)) return "";
+    return `<c r="${ref}"${Number.isInteger(v.qty) ? "" : ' s="4"'}><v>${v.qty}</v></c>`;
+  }
   if (typeof v === "object" && "date" in v) {
     const n = dateSerial(v.date);
     return n === null ? "" : `<c r="${ref}" s="2"><v>${n}</v></c>`;
@@ -79,16 +87,17 @@ function sheetXml(sh: XlsxSheet): string {
 const STYLES =
   `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>` +
   `<styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">` +
-  `<numFmts count="1"><numFmt numFmtId="164" formatCode="dd/mm/yyyy"/></numFmts>` +
+  `<numFmts count="2"><numFmt numFmtId="164" formatCode="dd/mm/yyyy"/><numFmt numFmtId="165" formatCode="0.0##"/></numFmts>` +
   `<fonts count="2"><font><sz val="11"/><name val="Arial"/></font><font><b/><sz val="11"/><name val="Arial"/></font></fonts>` +
   `<fills count="2"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill></fills>` +
   `<borders count="1"><border><left/><right/><top/><bottom/><diagonal/></border></borders>` +
   `<cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs>` +
-  `<cellXfs count="4">` +
+  `<cellXfs count="5">` +
   `<xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/>` +
   `<xf numFmtId="0" fontId="1" fillId="0" borderId="0" xfId="0" applyFont="1"/>` +
   `<xf numFmtId="164" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/>` +
   `<xf numFmtId="2" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/>` +
+  `<xf numFmtId="165" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/>` +
   `</cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>`;
 
 function workbookFiles(sheets: XlsxSheet[]): [string, string][] {
