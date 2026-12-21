@@ -41,6 +41,7 @@ export const ENDPOINTS = {
   fleetDoc: `${API_ROOT}/dashboard/fleet-doc`,
   productFiles: `${API_ROOT}/dashboard/product-files`,
   sewing: `${API_ROOT}/dashboard/sewing`,
+  inventory: `${API_ROOT}/dashboard/inventory`,
 } as const;
 
 /** Raw EC P-256 point, base64url — the public half of the VAPID keypair used to sign Web Push messages. Safe to ship client-side (that's its purpose). */

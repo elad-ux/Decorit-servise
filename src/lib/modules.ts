@@ -55,6 +55,13 @@ export const MODULES: ModuleCard[] = [
     to: "/fleet",
     available: true,
   },
+  {
+    title: "ספירת מלאי",
+    description: "ספירה בסורק לפי אזורים, סיכום וייצוא לחשבשבת",
+    requiredFeatureKeys: ["inventory.count", "inventory.manage"],
+    to: "/inventory",
+    available: true,
+  },
 ];
 
 export const ADMIN_MODULES: ModuleCard[] = [
@@ -65,10 +72,13 @@ export const ADMIN_MODULES: ModuleCard[] = [
 /** The tiles a user sees. Admin sees every tile; everyone else only tiles one of their keys unlocks. */
 export function visibleModules(role: string, keys: ReadonlySet<string>): ModuleCard[] {
   if (role === "admin") return MODULES.concat(ADMIN_MODULES);
-  return MODULES.filter((m) => !m.requiredFeatureKeys || m.requiredFeatureKeys.some((k) => keys.has(k))).map((m) =>
+  return MODULES.filter((m) => !m.requiredFeatureKeys || m.requiredFeatureKeys.some((k) => keys.has(k))).map((m) => {
     // Cutters have no use for the office task board — send them to their queue.
-    m.title === "חיתוך בד" && role === "cutter" ? { ...m, to: "/cutting/station" } : m,
-  );
+    if (m.title === "חיתוך בד" && role === "cutter") return { ...m, to: "/cutting/station" };
+    // Counting without managing: straight to the scan screen.
+    if (m.title === "ספירת מלאי" && !keys.has("inventory.manage")) return { ...m, to: "/inventory/count" };
+    return m;
+  });
 }
 
 /**

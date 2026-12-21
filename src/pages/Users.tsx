@@ -7,12 +7,14 @@ import Modal from "../components/Modal";
 import TopBar from "../components/TopBar";
 import { listPermissions } from "../lib/permissions";
 import { type AuthorizedUser, listUsers, revokeSession, setUserActive, upsertUser } from "../lib/users";
+import { listGrants, setGrant } from "../lib/inventory";
 
 const ROLE_LABEL_OVERRIDES: Record<string, string> = {
   admin: "מנהל מערכת",
   manager: "מנהל",
   warehouse: "מחסן",
   whatsapp: "צוות תפוצות (וואטסאפ בלבד)",
+  counter: "סופר מלאי (ספירה בלבד)",
 };
 
 const ROLE_CLASS_OVERRIDES: Record<string, string> = {
@@ -50,6 +52,10 @@ export default function Users() {
   const [saving, setSaving] = useState(false);
   const [busyId, setBusyId] = useState<string | null>(null);
   const [roleOptions, setRoleOptions] = useState<string[]>(Object.keys(ROLE_LABEL_OVERRIDES));
+  const isAdmin = session?.role === "admin";
+  // Personal "סופר מלאי" grants (inventory.count on top of the user's role).
+  // null = not loaded (or the inventory API isn't live yet): the toggle is hidden.
+  const [grants, setGrants] = useState<Set<string> | null>(null);
 
   async function load() {
     setLoading(true);
@@ -65,6 +71,10 @@ export default function Users() {
 
   useEffect(() => {
     void load();
+    if (isAdmin)
+      listGrants(sessionToken)
+        .then((rows) => setGrants(new Set(rows.filter((g) => g.feature_key === "inventory.count").map((g) => g.user_id))))
+        .catch(() => setGrants(null));
     // Custom roles created via the permissions rules page need to show up
     // here too, so admins can actually assign them to a user.
     listPermissions(sessionToken)
@@ -101,6 +111,25 @@ export default function Users() {
       await load();
     } catch (err) {
       setError(err instanceof ApiError ? err.message : "שגיאה בעדכון");
+    } finally {
+      setBusyId(null);
+    }
+  }
+
+  async function handleGrant(u: AuthorizedUser) {
+    if (!grants) return;
+    const on = !grants.has(u.id);
+    if (!confirm(on ? `לאפשר ל${u.name} לספור מלאי (בנוסף לתפקידו)?` : `לבטל ל${u.name} את הרשאת ספירת המלאי?`)) return;
+    setBusyId(u.id);
+    setError(null);
+    try {
+      await setGrant(sessionToken, u.id, on);
+      const next = new Set(grants);
+      if (on) next.add(u.id);
+      else next.delete(u.id);
+      setGrants(next);
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : "שגיאה בעדכון הרשאת ספירה");
     } finally {
       setBusyId(null);
     }
@@ -150,6 +179,12 @@ export default function Users() {
                   <h3>{u.name}</h3>
                   <p className="muted mono">{u.phone}</p>
                   <span className={`chip chip-static role-badge ${roleClass(u.role)}`}>{roleLabel(u.role)}</span>
+                  {grants && u.role !== "admin" && u.role !== "counter" && (
+                    <label className="inv-grant">
+                      <input type="checkbox" checked={grants.has(u.id)} disabled={busyId === u.id} onChange={() => void handleGrant(u)} />
+                      סופר מלאי
+                    </label>
+                  )}
                 </div>
                 <div className="user-card-actions">
                   <button

@@ -26,6 +26,12 @@ import SewingOrders from "./pages/sewing/Orders";
 import SewingOrderDetail from "./pages/sewing/OrderDetail";
 import SewingSettings from "./pages/sewing/Settings";
 import SewingOrderPrint from "./pages/sewing/OrderPrint";
+import InventoryHome, { CountPicker } from "./pages/inventory/InventoryHome";
+import InventoryCount from "./pages/inventory/CountScreen";
+import InventoryReview from "./pages/inventory/Review";
+import InventoryItems from "./pages/inventory/Items";
+import InventoryImport from "./pages/inventory/Import";
+import InventoryScannerTest from "./pages/inventory/ScannerTest";
 
 export default function App() {
   return (
@@ -51,6 +57,13 @@ export default function App() {
           <Route path="/users" element={<Users />} />
           <Route path="/permissions" element={<Permissions />} />
           <Route path="/activity-log" element={<ActivityLog />} />
+          <Route path="/inventory" element={<InventoryHome />} />
+          <Route path="/inventory/count" element={<CountPicker />} />
+          <Route path="/inventory/count/:id" element={<InventoryCount />} />
+          <Route path="/inventory/review/:id" element={<InventoryReview />} />
+          <Route path="/inventory/items" element={<InventoryItems />} />
+          <Route path="/inventory/import" element={<InventoryImport />} />
+          <Route path="/inventory/scanner-test" element={<InventoryScannerTest />} />
           <Route path="/sewing-print/:id" element={<SewingOrderPrint />} />
           <Route path="/sewing" element={<SewingLayout />}>
             <Route index element={<SewingOrders />} />

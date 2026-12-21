@@ -10,6 +10,7 @@ const ROLE_LABEL_OVERRIDES: Record<string, string> = {
   warehouse: "מחסן",
   whatsapp: "צוות תפוצות",
   products: "מנהל תיקי מוצר",
+  counter: "סופר מלאי",
 };
 
 function roleLabel(role: string): string {
