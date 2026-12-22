@@ -2,6 +2,8 @@ import { useMemo, useState } from "react";
 import { useAuth } from "../../lib/auth";
 import { ApiError } from "../../lib/api";
 import { useSewing } from "../../components/SewingLayout";
+import SortableTh from "../../components/SortableTh";
+import { type SortState, nextSort, sortRows } from "../../lib/tableSort";
 import { type SewingHoliday, addHoliday, deleteHoliday, fmtDate, fmtNum, isWeekend, setFabricWidth, setSetting, upsertWorkshop, weekdayName } from "../../lib/sewing";
 
 const SETTING_FIELDS: { key: string; label: string; hint: string }[] = [
@@ -20,6 +22,9 @@ const CALC_FIELDS: { key: string; label: string; hint: string }[] = [
   { key: "calc_ring_spacing_m", label: "רינג: מרווח בין טבעות", hint: "מספר הטבעות מעוגל למספר זוגי בכל חלק" },
 ];
 
+type WsSortKey = "name" | "kind" | "active";
+type FabricSortKey = "name" | "roll" | "eff";
+
 const HOLIDAY_KIND: Record<string, string> = { erev: "ערב חג", chol_hamoed: "חול המועד", manual: "נוסף ידנית" };
 
 export default function SewingSettings() {
@@ -35,10 +40,26 @@ export default function SewingSettings() {
   const [newHoliday, setNewHoliday] = useState({ day: "", name: "" });
   const [fabricQ, setFabricQ] = useState("");
   const [widthDraft, setWidthDraft] = useState<Record<string, { roll: string; eff: string }>>({});
+  const [wsSort, setWsSort] = useState<SortState<WsSortKey> | null>(null);
+  const [fabricSort, setFabricSort] = useState<SortState<FabricSortKey> | null>(null);
 
   const fabrics = useMemo(
-    () => (lookups?.fabrics ?? []).filter((f) => !fabricQ.trim() || f.name.includes(fabricQ.trim())),
-    [lookups, fabricQ],
+    () =>
+      sortRows(
+        (lookups?.fabrics ?? []).filter((f) => !fabricQ.trim() || f.name.includes(fabricQ.trim())),
+        fabricSort,
+        { name: (f) => f.name, roll: (f) => f.roll_width_m, eff: (f) => f.effective_width_m },
+      ),
+    [lookups, fabricQ, fabricSort],
+  );
+  const workshopsShown = useMemo(
+    () =>
+      sortRows(lookups?.workshops ?? [], wsSort, {
+        name: (w) => w.name,
+        kind: (w) => (w.kind === "internal" ? "מפעל" : "מתפרת חוץ"),
+        active: (w) => (w.active ? 0 : 1),
+      }),
+    [lookups, wsSort],
   );
 
   if (!lookups) return <p className="muted">טוען...</p>;
@@ -136,13 +157,13 @@ export default function SewingSettings() {
           <table>
             <thead>
               <tr>
-                <th>שם</th>
-                <th>סוג</th>
-                <th>פעילה</th>
+                <SortableTh label="שם" sortKey="name" sort={wsSort} onSort={(k) => setWsSort((c) => nextSort(c, k))} />
+                <SortableTh label="סוג" sortKey="kind" sort={wsSort} onSort={(k) => setWsSort((c) => nextSort(c, k))} />
+                <SortableTh label="פעילה" sortKey="active" sort={wsSort} onSort={(k) => setWsSort((c) => nextSort(c, k))} />
               </tr>
             </thead>
             <tbody>
-              {lookups.workshops.map((w) => (
+              {workshopsShown.map((w) => (
                 <tr key={w.id} className={w.active ? undefined : "fleet-row-off"}>
                   <td>{w.name}</td>
                   <td>
@@ -296,9 +317,9 @@ export default function SewingSettings() {
           <table>
             <thead>
               <tr>
-                <th>בד</th>
-                <th>רוחב בקטלוג (מ')</th>
-                <th>רוחב בפועל (מ')</th>
+                <SortableTh label="בד" sortKey="name" sort={fabricSort} onSort={(k) => setFabricSort((c) => nextSort(c, k))} />
+                <SortableTh label="רוחב בקטלוג (מ')" sortKey="roll" sort={fabricSort} onSort={(k) => setFabricSort((c) => nextSort(c, k))} />
+                <SortableTh label="רוחב בפועל (מ')" sortKey="eff" sort={fabricSort} onSort={(k) => setFabricSort((c) => nextSort(c, k))} />
                 <th></th>
               </tr>
             </thead>

@@ -3,6 +3,8 @@ import { Link, useNavigate, useParams } from "react-router-dom";
 import { useAuth } from "../../lib/auth";
 import { ApiError } from "../../lib/api";
 import Modal from "../../components/Modal";
+import SortableTh from "../../components/SortableTh";
+import { type SortState, nextSort, sortRows } from "../../lib/tableSort";
 import { PencilIcon, TrashIcon } from "../../components/icons";
 import { useSewing } from "../../components/SewingLayout";
 import ItemEditor from "./ItemEditor";
@@ -63,6 +65,29 @@ const NEXT_STEP: Partial<Record<SewingStatus, { to: SewingStatus; label: string 
   assigned: { to: "delivered", label: "סימון נמסרה" },
 };
 
+type ItemSortKey = "line" | "fabric" | "type" | "size" | "fabricQty" | "sewingQty" | "workshop";
+const ITEM_SORT: Record<ItemSortKey, (i: SewingItem) => string | number | null> = {
+  line: (i) => i.line_no,
+  fabric: (i) =>
+    i.customer_fabric ? `בד לקוח ${i.fabric_text ?? ""}` : i.is_repair && !i.fabric_name ? "תיקון" : `${i.fabric_name ?? ""} ${i.color_name ?? ""}`.trim() || null,
+  type: (i) => SEWING_TYPE_LABEL[i.sewing_type],
+  // total width of all panels (qty × width)
+  size: (i) => (i.panels.length ? i.panels.reduce((t, p) => t + p.qty * p.width, 0) : null),
+  fabricQty: (i) => finalFabric(i),
+  sewingQty: (i) => finalSewing(i),
+  workshop: (i) => i.workshop_name ?? null,
+};
+
+type HandoffSortKey = "workshop" | "handed" | "expected" | "returned" | "packages" | "wall";
+const HANDOFF_SORT: Record<HandoffSortKey, (h: SewingHandoff) => string | number | null> = {
+  workshop: (h) => h.workshop_name,
+  handed: (h) => h.handed_at,
+  expected: (h) => h.expected_return,
+  returned: (h) => h.returned_at,
+  packages: (h) => h.packages_declared ?? h.packages_counted,
+  wall: (h) => h.wall_m ?? h.sqm,
+};
+
 interface StatusDialog {
   to: SewingStatus;
   channel: string;
@@ -91,6 +116,10 @@ export default function SewingOrderDetail() {
   const [statusError, setStatusError] = useState<string | null>(null);
   const [handoffForm, setHandoffForm] = useState<null | (Record<string, string> & { id?: string })>(null);
   const [handoffError, setHandoffError] = useState<string | null>(null);
+  const [itemSort, setItemSort] = useState<SortState<ItemSortKey> | null>(null);
+  const [handoffSort, setHandoffSort] = useState<SortState<HandoffSortKey> | null>(null);
+  const onItemSort = (k: ItemSortKey) => setItemSort((cur) => nextSort(cur, k));
+  const onHandoffSort = (k: HandoffSortKey) => setHandoffSort((cur) => nextSort(cur, k));
 
   async function reload() {
     try {
@@ -513,18 +542,18 @@ export default function SewingOrderDetail() {
           <table>
             <thead>
               <tr>
-                <th>#</th>
-                <th>בד</th>
-                <th>תפירה</th>
-                <th>מידות</th>
-                <th>כמות בד</th>
-                <th>כמות תפירה</th>
-                <th>מתפרה</th>
+                <SortableTh label="#" sortKey="line" sort={itemSort} onSort={onItemSort} />
+                <SortableTh label="בד" sortKey="fabric" sort={itemSort} onSort={onItemSort} />
+                <SortableTh label="תפירה" sortKey="type" sort={itemSort} onSort={onItemSort} />
+                <SortableTh label="מידות" sortKey="size" sort={itemSort} onSort={onItemSort} />
+                <SortableTh label="כמות בד" sortKey="fabricQty" sort={itemSort} onSort={onItemSort} />
+                <SortableTh label="כמות תפירה" sortKey="sewingQty" sort={itemSort} onSort={onItemSort} />
+                <SortableTh label="מתפרה" sortKey="workshop" sort={itemSort} onSort={onItemSort} />
                 <th></th>
               </tr>
             </thead>
             <tbody>
-              {order.items.map((i) => (
+              {sortRows(order.items, itemSort, ITEM_SORT).map((i) => (
                 <tr key={i.id}>
                   <td>{i.line_no}</td>
                   <td>
@@ -633,17 +662,17 @@ export default function SewingOrderDetail() {
           <table>
             <thead>
               <tr>
-                <th>מתפרה</th>
-                <th>נמסר</th>
-                <th>חזרה צפויה</th>
-                <th>חזר</th>
-                <th>חבילות (מוצהר / נספר)</th>
-                <th>תפירה</th>
+                <SortableTh label="מתפרה" sortKey="workshop" sort={handoffSort} onSort={onHandoffSort} />
+                <SortableTh label="נמסר" sortKey="handed" sort={handoffSort} onSort={onHandoffSort} />
+                <SortableTh label="חזרה צפויה" sortKey="expected" sort={handoffSort} onSort={onHandoffSort} />
+                <SortableTh label="חזר" sortKey="returned" sort={handoffSort} onSort={onHandoffSort} />
+                <SortableTh label="חבילות (מוצהר / נספר)" sortKey="packages" sort={handoffSort} onSort={onHandoffSort} />
+                <SortableTh label="תפירה" sortKey="wall" sort={handoffSort} onSort={onHandoffSort} />
                 <th></th>
               </tr>
             </thead>
             <tbody>
-              {order.handoffs.map((h) => (
+              {sortRows(order.handoffs, handoffSort, HANDOFF_SORT).map((h) => (
                 <tr key={h.id} className={h.package_mismatch ? "fleet-row-red" : undefined}>
                   <td>
                     {h.workshop_name}

@@ -25,14 +25,18 @@ import {
 } from "../../lib/sewing";
 import { downloadXlsx } from "../../lib/xlsx";
 
-type SortKey = "number" | "customer" | "date" | "due" | "status" | "wall";
+type SortKey = "number" | "customer" | "date" | "due" | "status" | "lines" | "fabric" | "wall" | "workshop";
 const SORT: Record<SortKey, (o: SewingOrderRow) => string | number | null> = {
   number: (o) => o.order_number,
   customer: (o) => o.customer_name,
   date: (o) => o.order_date,
   due: (o) => o.due_date,
   status: (o) => STATUS_FLOW.indexOf(o.status),
-  wall: (o) => o.wall_m,
+  lines: (o) => o.lines,
+  fabric: (o) => o.fabric_qty,
+  // wall metres first; an order measured only in m² sorts by its m² (all-m² orders still sort among themselves)
+  wall: (o) => o.wall_m ?? o.sqm,
+  workshop: (o) => (o.workshops.length ? o.workshops.join(", ") : null),
 };
 
 const todayIso = () => new Date().toLocaleDateString("en-CA", { timeZone: "Asia/Jerusalem" });
@@ -311,10 +315,10 @@ export default function SewingOrders() {
                 <SortableTh label="התקבלה" sortKey="date" sort={sort} onSort={onSort} />
                 <SortableTh label="תאריך יעד" sortKey="due" sort={sort} onSort={onSort} />
                 <SortableTh label="סטטוס" sortKey="status" sort={sort} onSort={onSort} />
-                <th>שורות</th>
-                <th>בד (מ')</th>
+                <SortableTh label="שורות" sortKey="lines" sort={sort} onSort={onSort} />
+                <SortableTh label="בד (מ')" sortKey="fabric" sort={sort} onSort={onSort} />
                 <SortableTh label="תפירה" sortKey="wall" sort={sort} onSort={onSort} />
-                <th>מתפרה</th>
+                <SortableTh label="מתפרה" sortKey="workshop" sort={sort} onSort={onSort} />
               </tr>
             </thead>
             <tbody>
