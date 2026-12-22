@@ -56,6 +56,7 @@ Live at GitHub Pages (`elad-ux/Decorit-servise`); a move to `app.vilonot.co.il` 
 
 - `broadcast_contacts` (phone unique, may be null for sewing-added orderers), categories through `broadcast_contact_categories` (the old `category` text column is legacy).
 - A send targets `active = true and opted_out = false` contacts, filtered by category client-side in the workflow.
+- The send-queue workflow claims each row with `broadcast_claim_send` (`broadcast_sends.claimed_at`) right before sending: at most once, also with overlapping runs.
 
 ## Database tables (public schema, by area)
 
