@@ -10,22 +10,64 @@ import {
   SEWING_TYPE_LABEL,
   type SewingItem,
   type SewingOrderDetail,
-  UNIT_LABEL,
   finalFabric,
-  finalSewing,
   fmtDate,
   fmtNum,
   getOrder,
+  panelsText,
 } from "../../lib/sewing";
 
 const label = (opts: readonly { value: string; label: string }[], v: string | null) => opts.find((o) => o.value === v)?.label ?? "—";
 
+/** Lines sewn the same way from the same fabric share one frame; whole/split, sizes and gather side may differ. */
+interface PrintGroup {
+  key: string;
+  items: SewingItem[];
+}
+
+const fabricKey = (i: SewingItem) =>
+  JSON.stringify([i.customer_fabric, i.fabric_id, i.fabric_color_id, (i.fabric_text ?? "").trim()]);
+
+function groupItems(items: SewingItem[]): PrintGroup[] {
+  const groups = new Map<string, PrintGroup>();
+  for (const i of items) {
+    const key = JSON.stringify([
+      fabricKey(i),
+      i.is_repair,
+      i.sewing_type,
+      Number(i.fullness),
+      i.heading,
+      i.hem,
+      i.sewing_type === "ring" ? i.ring_color : null,
+    ]);
+    const g = groups.get(key);
+    if (g) g.items.push(i);
+    else groups.set(key, { key, items: [i] });
+  }
+  return [...groups.values()];
+}
+
+/** One curtain drawn as the letter ח (2 × 3 cm): width above, height below, a dashed middle line when split. */
+function CurtainMark({ width, height, split, gather }: { width: number; height: number; split: boolean; gather: string | null }) {
+  return (
+    <div className="sewing-print-mark">
+      <span className="sewing-print-dim">{fmtNum(width)}</span>
+      <svg viewBox="0 0 20 30" role="img" aria-label={split ? "וילון חצוי" : "וילון שלם"}>
+        <path d="M1 30 V1 H19 V30" fill="none" stroke="#111" strokeWidth="0.9" />
+        {split && <path d="M10 1.5 V30" fill="none" stroke="#111" strokeWidth="0.6" strokeDasharray="2 1.5" />}
+      </svg>
+      <span className="sewing-print-dim">{fmtNum(height)}</span>
+      {gather && <span className="sewing-print-small">איסוף: {gather}</span>}
+    </div>
+  );
+}
+
 /**
- * The printable order form (טופס הזמנה) for one sewing order: the same fields
- * as the paper pad, one box per sewing line, a summary of fabric and sewing
- * quantities, and room for the customer's approval. Printed from the browser
- * (or saved as PDF there) to send to the decorator. Internal data — which
- * shop sews a line, computed-vs-manual notes, handoffs — stays off the form.
+ * The printable order form (טופס הזמנה) for one sewing order. Lines with the
+ * same fabric and sewing share one frame, with a ח drawn per curtain; fabric
+ * totals sit in one table at the side. The seamstress and package count are
+ * blank boxes filled in by hand. Internal data — which shop sews a line, wall
+ * metres, computed-vs-manual notes, handoffs — stays off the form.
  */
 export default function SewingOrderPrint() {
   const { id = "" } = useParams();
@@ -59,9 +101,18 @@ export default function SewingOrderPrint() {
           ? "תיקון (בלי בד חדש)"
           : "—";
 
-  const totalFabric = order.items.reduce((s, i) => s + (finalFabric(i) ?? 0), 0);
-  const totalWall = order.items.filter((i) => i.sewing_unit === "wall_m").reduce((s, i) => s + (finalSewing(i) ?? 0), 0);
-  const totalSqm = order.items.filter((i) => i.sewing_unit === "sqm").reduce((s, i) => s + (finalSewing(i) ?? 0), 0);
+  const groups = groupItems(order.items);
+
+  // Each fabric + color once, with the quantity of the whole order.
+  const fabrics = new Map<string, { name: string; qty: number }>();
+  for (const i of order.items) {
+    const qty = finalFabric(i);
+    if (qty === null || qty === undefined) continue;
+    const row = fabrics.get(fabricKey(i)) ?? { name: fabricName(i), qty: 0 };
+    row.qty += Number(qty);
+    fabrics.set(fabricKey(i), row);
+  }
+  const fabricRows = [...fabrics.values()];
 
   return (
     <div className="sewing-print">
@@ -82,6 +133,12 @@ export default function SewingOrderPrint() {
               <div className="sewing-print-company">DECORIT</div>
               <div className="sewing-print-doc">טופס הזמנת תפירה</div>
             </div>
+          </div>
+          <div className="sewing-print-fill sewing-print-fill-name">
+            <span>שם התופרת</span>
+          </div>
+          <div className="sewing-print-fill">
+            <span>כמות חבילות</span>
           </div>
           <div className="sewing-print-number">
             <span>מס' הזמנה</span>
@@ -108,104 +165,71 @@ export default function SewingOrderPrint() {
           </tbody>
         </table>
 
-        {order.items.map((i) => (
-          <section key={i.id} className="sewing-print-item">
-            <div className="sewing-print-item-head">
-              <span>פריט {i.line_no}</span>
-              <span>{SEWING_TYPE_LABEL[i.sewing_type]}</span>
-            </div>
-            <table>
-              <tbody>
-                <tr>
-                  <th>סוג הבד</th>
-                  <td colSpan={3}>{fabricName(i)}</td>
-                  <th>בד פ'</th>
-                  <td>{fmtNum(i.fullness)}</td>
-                </tr>
-                <tr>
-                  <th>שטייף</th>
-                  <td>{label(HEADING_OPTIONS, i.heading)}</td>
-                  <th>מכפלת</th>
-                  <td>{label(HEM_OPTIONS, i.hem)}</td>
-                  <th>שלם / חצוי</th>
-                  <td>{i.split === "split" ? "חצוי" : "שלם"}</td>
-                </tr>
-                <tr>
-                  <th>צד איסוף</th>
-                  <td>{label(GATHER_SIDE_OPTIONS, i.gather_side)}</td>
-                  <th>צבע רינג</th>
-                  <td>{i.sewing_type === "ring" ? i.ring_color || "—" : "—"}</td>
-                  <th>רינגים</th>
-                  <td>{i.rings_calc ?? "—"}</td>
-                </tr>
-                <tr>
-                  <th>מידות (רוחב × גובה)</th>
-                  <td colSpan={5}>
-                    {i.panels.map((p, idx) => (
-                      <span key={idx} className="sewing-print-panel">
-                        {p.qty > 1 ? `${p.qty} יח' × ` : ""}
-                        {fmtNum(p.width)} × {fmtNum(p.height)}
-                      </span>
+        <div className="sewing-print-body">
+          <div className="sewing-print-groups">
+            {groups.map(({ key, items }) => {
+              const i = items[0];
+              const rings = items.reduce((sum, x) => sum + (x.rings_calc ?? 0), 0);
+              return (
+                <section key={key} className="sewing-print-item">
+                  <div className="sewing-print-item-head">
+                    <span>{fabricName(i)}</span>
+                    <span>{SEWING_TYPE_LABEL[i.sewing_type]}</span>
+                  </div>
+                  <div className="sewing-print-spec">
+                    <span>בד פ' {fmtNum(i.fullness)}</span>
+                    {i.heading && <span>{label(HEADING_OPTIONS, i.heading)}</span>}
+                    {i.hem && <span>{label(HEM_OPTIONS, i.hem)}</span>}
+                    {i.sewing_type === "ring" && <span>צבע רינג: {i.ring_color || "—"}</span>}
+                    {rings > 0 && <span>רינגים: {rings}</span>}
+                    {i.is_repair && <span>תיקון</span>}
+                  </div>
+                  <div className="sewing-print-marks">
+                    {items.flatMap((x) =>
+                      x.panels.flatMap((p, pi) =>
+                        Array.from({ length: Math.max(1, Number(p.qty) || 1) }, (_, n) => (
+                          <CurtainMark
+                            key={`${x.id}-${pi}-${n}`}
+                            width={p.width}
+                            height={p.height}
+                            split={x.split === "split"}
+                            gather={x.gather_side ? label(GATHER_SIDE_OPTIONS, x.gather_side) : null}
+                          />
+                        )),
+                      ),
+                    )}
+                  </div>
+                  {items
+                    .filter((x) => x.notes)
+                    .map((x) => (
+                      <div key={x.id} className="sewing-print-item-note">
+                        <strong>הערה{items.length > 1 ? ` (${panelsText(x.panels)})` : ""}:</strong> {x.notes}
+                      </div>
                     ))}
-                  </td>
-                </tr>
+                </section>
+              );
+            })}
+          </div>
+
+          {fabricRows.length > 0 && (
+            <table className="sewing-print-summary">
+              <thead>
                 <tr>
-                  <th>כמות בד</th>
-                  <td>{fmtNum(finalFabric(i))} מ'</td>
-                  <th>כמות תפירה</th>
-                  <td colSpan={3}>
-                    {fmtNum(finalSewing(i))} {UNIT_LABEL[i.sewing_unit]}
-                  </td>
+                  <th>סוג בד</th>
+                  <th>כמות</th>
                 </tr>
-                {i.notes && (
-                  <tr>
-                    <th>הערות</th>
-                    <td colSpan={5}>{i.notes}</td>
+              </thead>
+              <tbody>
+                {fabricRows.map((r) => (
+                  <tr key={r.name}>
+                    <td>{r.name}</td>
+                    <td className="sewing-print-qty">{fmtNum(r.qty)} מ'</td>
                   </tr>
-                )}
+                ))}
               </tbody>
             </table>
-          </section>
-        ))}
-
-        {order.items.length > 0 && (
-          <table className="sewing-print-summary">
-            <thead>
-              <tr>
-                <th>פריט</th>
-                <th>סוג בד</th>
-                <th>כמות בד</th>
-                <th>סוג תפירה</th>
-                <th>כמות תפירה</th>
-              </tr>
-            </thead>
-            <tbody>
-              {order.items.map((i) => (
-                <tr key={i.id}>
-                  <td>{i.line_no}</td>
-                  <td>{fabricName(i)}</td>
-                  <td>{fmtNum(finalFabric(i))} מ'</td>
-                  <td>{SEWING_TYPE_LABEL[i.sewing_type]}</td>
-                  <td>
-                    {fmtNum(finalSewing(i))} {UNIT_LABEL[i.sewing_unit]}
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-            <tfoot>
-              <tr>
-                <th colSpan={2}>סה"כ</th>
-                <th>{fmtNum(totalFabric)} מ'</th>
-                <th></th>
-                <th>
-                  {totalWall ? `${fmtNum(totalWall)} מ' קיר` : ""}
-                  {totalWall && totalSqm ? " · " : ""}
-                  {totalSqm ? `${fmtNum(totalSqm)} מ"ר` : ""}
-                </th>
-              </tr>
-            </tfoot>
-          </table>
-        )}
+          )}
+        </div>
 
         {order.notes && (
           <div className="sewing-print-notes">
@@ -214,6 +238,7 @@ export default function SewingOrderPrint() {
         )}
 
         <footer className="sewing-print-foot">
+          <p className="sewing-print-hold">ההזמנה לא תישלח לעבודה עד לקבלת אישור המידות מהלקוח.</p>
           <p>המידות והפרטים בטופס זה הם באחריות המזמין. יש לבדוק אותם לפני האישור. לאחר האישור ההזמנה נכנסת לייצור.</p>
           <div className="sewing-print-sign">
             <span>אישור המזמין: שם ____________________</span>
