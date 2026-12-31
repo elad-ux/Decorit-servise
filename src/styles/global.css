@@ -2198,6 +2198,10 @@ tbody tr.row-urgent:hover {
   margin: 0;
   font-size: 0.85em;
 }
+.sewing-print-short {
+  position: relative;
+  top: -5.5mm;
+}
 .sewing-height-modes {
   display: flex;
   flex-wrap: wrap;
