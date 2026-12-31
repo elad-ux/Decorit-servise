@@ -52,32 +52,33 @@ function groupItems(items: SewingItem[]): PrintGroup[] {
  * One curtain drawn as the letter ח (2 × 3 cm): width above, height below, a
  * dashed middle line when split. A curtain with three heights shows each one
  * under its place: right leg, middle, left leg; a slanted one (אלכסון) has
- * only the two sides, legs of different length and a sloping line between them.
+ * only the two sides, and its top line slopes like the ceiling, down to the shorter side.
  * The slope is schematic: it shows which side is longer, not the true ratio.
  */
 function CurtainMark({ panel, split, gather }: { panel: Panel; split: boolean; gather: string | null }) {
   const { width, height, heights } = panel;
   const slant = !!heights && heights.center === undefined;
-  const right = slant && heights.right < heights.left ? 21 : 29.5;
-  const left = slant && heights.left < heights.right ? 21 : 29.5;
+  // Top of each leg in the drawing; both legs reach the floor.
+  const right = slant && heights.right < heights.left ? 10 : 1;
+  const left = slant && heights.left < heights.right ? 10 : 1;
   return (
     <div className={heights ? "sewing-print-mark sewing-print-mark-3" : "sewing-print-mark"}>
       <span className="sewing-print-dim">{fmtNum(width)}</span>
       <svg viewBox="0 0 20 30" role="img" aria-label={split ? "וילון חצוי" : "וילון שלם"}>
         <path
-          d={slant ? `M1 ${left} V1 H19 V${right} Z` : "M1 30 V1 H19 V30"}
+          d={`M1 30 V${left} L19 ${right} V30`}
           fill="none"
           stroke="#111"
           strokeWidth="0.9"
           strokeLinejoin="round"
         />
-        {split && <path d={`M10 1.5 V${slant ? (left + right) / 2 : 30}`} fill="none" stroke="#111" strokeWidth="0.6" strokeDasharray="2 1.5" />}
+        {split && <path d={`M10 ${(left + right) / 2 + 0.5} V30`} fill="none" stroke="#111" strokeWidth="0.6" strokeDasharray="2 1.5" />}
       </svg>
       {heights ? (
         <div className="sewing-print-dim3">
-          <span className={right < left ? "sewing-print-short" : undefined}>{fmtNum(heights.right)}</span>
+          <span>{fmtNum(heights.right)}</span>
           <span>{heights.center === undefined ? "" : fmtNum(heights.center)}</span>
-          <span className={left < right ? "sewing-print-short" : undefined}>{fmtNum(heights.left)}</span>
+          <span>{fmtNum(heights.left)}</span>
         </div>
       ) : (
         <span className="sewing-print-dim">{fmtNum(height)}</span>
