@@ -180,6 +180,17 @@ export interface SewingItem {
   fabric_name?: string | null;
   color_name?: string | null;
   color_in_stock?: boolean | null;
+  /** וילון כפול: a second fabric (בטנה) sewn to the first at the head, with its own fullness. */
+  is_double?: boolean;
+  lining_fabric_id?: string | null;
+  lining_color_id?: string | null;
+  lining_fullness?: number | null;
+  lining_hem?: string | null;
+  lining_qty_calc?: number | null;
+  lining_qty_final?: number | null;
+  lining_fabric_name?: string | null;
+  lining_color_name?: string | null;
+  lining_color_in_stock?: boolean | null;
   workshop_name?: string | null;
   workshop_kind?: "internal" | "external" | null;
   factory_only?: boolean;
@@ -307,6 +318,11 @@ export interface ExportItem {
   is_repair: boolean;
   split: "whole" | "split";
   fabric_qty: number | null;
+  is_double?: boolean;
+  lining_fabric_name?: string | null;
+  lining_color_name?: string | null;
+  lining_fullness?: number | null;
+  lining_qty?: number | null;
   sewing_qty: number | null;
   sewing_unit: "wall_m" | "sqm";
   rings: number | null;
@@ -351,6 +367,12 @@ export interface ItemInput {
   panels: Panel[];
   is_repair: boolean;
   fabric_qty_final?: number | null;
+  is_double: boolean;
+  lining_fabric_id?: string | null;
+  lining_color_id?: string | null;
+  lining_fullness?: number | null;
+  lining_hem?: string;
+  lining_qty_final?: number | null;
   sewing_qty_final?: number | null;
   workshop_id?: string | null;
   notes?: string;
@@ -406,6 +428,8 @@ export function fmtNum(n: number | null | undefined): string {
 
 /** The quantity that counts: the manual value when set, else the computed one. */
 export const finalFabric = (i: SewingItem) => i.fabric_qty_final ?? i.fabric_qty_calc;
+/** Quantity of the lining of a double curtain; null on a regular one. */
+export const finalLining = (i: SewingItem) => (i.is_double ? (i.lining_qty_final ?? i.lining_qty_calc ?? null) : null);
 export const finalSewing = (i: SewingItem) => i.sewing_qty_final ?? i.sewing_qty_calc;
 
 /** "2.75"; "(ימין 2.75 / אמצע 2.73 / שמאל 2.74)" for three heights; "(אלכסון: ימין 2.75 / שמאל 2.4)" for a slant. */
@@ -418,5 +442,5 @@ export function panelHeightText(p: Panel): string {
 }
 
 export function panelsText(panels: Panel[]): string {
-  return panels.map((p) => `${p.qty > 1 ? `${p.qty} × ` : ""}${fmtNum(p.width)} × ${panelHeightText(p)}`).join(" + ");
+  return panels.map((p) => `${p.qty > 1 ? `${p.qty} × ` : ""}${fmtNum(p.width)} × ${panelHeightText(p)}${p.lining_height ? ` (בטנה ${fmtNum(p.lining_height)})` : ""}`).join(" + ");
 }

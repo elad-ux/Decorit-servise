@@ -11,6 +11,7 @@ import {
   type SewingItem,
   type SewingOrderDetail,
   finalFabric,
+  finalLining,
   fmtDate,
   fmtNum,
   getOrder,
@@ -40,6 +41,8 @@ function groupItems(items: SewingItem[]): PrintGroup[] {
       i.heading,
       i.hem,
       i.sewing_type === "ring" ? i.ring_color : null,
+      // A double curtain never joins a single one, and needs the same lining to join another.
+      i.is_double ? [i.lining_fabric_id, i.lining_color_id, Number(i.lining_fullness), i.lining_hem || i.hem] : null,
     ]);
     const g = groups.get(key);
     if (g) g.items.push(i);
@@ -54,17 +57,37 @@ function groupItems(items: SewingItem[]): PrintGroup[] {
  * under its place: right leg, middle, left leg; a slanted one (אלכסון) has
  * only the two sides, and its top line slopes like the ceiling, down to the shorter side.
  * The slope is schematic: it shows which side is longer, not the true ratio.
+ * A double curtain is drawn the way the office does by hand: the fabric in a solid
+ * line, and the lining going back from the same two top corners in a dashed line.
  */
-function CurtainMark({ panel, split, gather }: { panel: Panel; split: boolean; gather: string | null }) {
+function CurtainMark({ panel, split, gather, double }: { panel: Panel; split: boolean; gather: string | null; double: boolean }) {
   const { width, height, heights } = panel;
   const slant = !!heights && heights.center === undefined;
   // Top of each leg in the drawing; both legs reach the floor.
   const right = slant && heights.right < heights.left ? 10 : 1;
   const left = slant && heights.left < heights.right ? 10 : 1;
   return (
-    <div className={heights ? "sewing-print-mark sewing-print-mark-3" : "sewing-print-mark"}>
-      <span className="sewing-print-dim">{fmtNum(width)}</span>
-      <svg viewBox="0 0 20 30" role="img" aria-label={split ? "וילון חצוי" : "וילון שלם"}>
+    <div className={heights ? "sewing-print-mark sewing-print-mark-3" : double ? "sewing-print-mark sewing-print-mark-double" : "sewing-print-mark"}>
+      <span className="sewing-print-dim" style={double ? { marginLeft: "9mm" } : undefined}>
+        {fmtNum(width)}
+      </span>
+      <svg
+        viewBox={double ? "-9 0 29 34" : "0 0 20 30"}
+        style={double ? { width: "29mm", height: "34mm" } : undefined}
+        role="img"
+        aria-label={`${double ? "וילון כפול" : "וילון"} ${split ? "חצוי" : "שלם"}`}
+      >
+        {double && (
+          <>
+            <path
+              d={`M1 ${left} L-8.5 33 M19 ${right} L9.5 33 M-8.5 33 H9.5`}
+              fill="none"
+              stroke="#111"
+              strokeWidth="0.6"
+              strokeDasharray="1.8 1.4"
+            />
+          </>
+        )}
         <path
           d={`M1 30 V${left} L19 ${right} V30`}
           fill="none"
@@ -75,13 +98,22 @@ function CurtainMark({ panel, split, gather }: { panel: Panel; split: boolean; g
         {split && <path d={`M10 ${(left + right) / 2 + 0.5} V30`} fill="none" stroke="#111" strokeWidth="0.6" strokeDasharray="2 1.5" />}
       </svg>
       {heights ? (
-        <div className="sewing-print-dim3">
+        <div className="sewing-print-dim3" style={double ? { width: "27mm", position: "relative", left: "4.5mm" } : undefined}>
           <span>{fmtNum(heights.right)}</span>
           <span>{heights.center === undefined ? "" : fmtNum(heights.center)}</span>
           <span>{fmtNum(heights.left)}</span>
         </div>
       ) : (
-        <span className="sewing-print-dim">{fmtNum(height)}</span>
+        <span className="sewing-print-dim">
+          {double && <span className="sewing-print-small">בד </span>}
+          {fmtNum(height)}
+        </span>
+      )}
+      {double && (
+        <span className="sewing-print-dim">
+          <span className="sewing-print-small">בטנה </span>
+          {panel.lining_height ? fmtNum(panel.lining_height) : heights ? <span className="sewing-print-small">כמו הבד</span> : fmtNum(height)}
+        </span>
       )}
       {slant && <span className="sewing-print-small">אלכסון</span>}
       {gather && <span className="sewing-print-small">איסוף: {gather}</span>}
@@ -130,14 +162,20 @@ export default function SewingOrderPrint() {
 
   const groups = groupItems(order.items);
 
+  const liningName = (i: SewingItem) => `${i.lining_fabric_name ?? "—"} / ${i.lining_color_name ?? "—"}`;
+
   // Each fabric + color once, with the quantity of the whole order.
   const fabrics = new Map<string, { name: string; qty: number }>();
-  for (const i of order.items) {
-    const qty = finalFabric(i);
-    if (qty === null || qty === undefined) continue;
-    const row = fabrics.get(fabricKey(i)) ?? { name: fabricName(i), qty: 0 };
+  const addFabric = (key: string, name: string, qty: number | null | undefined) => {
+    if (qty === null || qty === undefined) return;
+    const row = fabrics.get(key) ?? { name, qty: 0 };
     row.qty += Number(qty);
-    fabrics.set(fabricKey(i), row);
+    fabrics.set(key, row);
+  };
+  for (const i of order.items) {
+    addFabric(fabricKey(i), fabricName(i), finalFabric(i));
+    // The same fabric used as a lining adds to its one row.
+    if (i.is_double) addFabric(JSON.stringify([false, i.lining_fabric_id, i.lining_color_id, ""]), liningName(i), finalLining(i));
   }
   const fabricRows = [...fabrics.values()];
 
@@ -200,13 +238,31 @@ export default function SewingOrderPrint() {
               return (
                 <section key={key} className="sewing-print-item">
                   <div className="sewing-print-item-head">
-                    <span>{fabricName(i)}</span>
+                    <span>{i.is_double ? "וילון כפול: בד ובטנה תפורים יחד בראש" : fabricName(i)}</span>
                     <span>{SEWING_TYPE_LABEL[i.sewing_type]}</span>
                   </div>
+                  {i.is_double && (
+                    <table className="sewing-print-layers">
+                      <tbody>
+                        <tr>
+                          <th>בד</th>
+                          <td>{fabricName(i)}</td>
+                          <td className="sewing-print-qty">פ' {fmtNum(i.fullness)}</td>
+                          <td>{label(HEM_OPTIONS, i.hem)}</td>
+                        </tr>
+                        <tr>
+                          <th>בטנה</th>
+                          <td>{liningName(i)}</td>
+                          <td className="sewing-print-qty">פ' {fmtNum(i.lining_fullness)}</td>
+                          <td>{label(HEM_OPTIONS, i.lining_hem || i.hem)}</td>
+                        </tr>
+                      </tbody>
+                    </table>
+                  )}
                   <div className="sewing-print-spec">
-                    <span>בד פ' {fmtNum(i.fullness)}</span>
+                    {!i.is_double && <span>בד פ' {fmtNum(i.fullness)}</span>}
                     {i.heading && <span>{label(HEADING_OPTIONS, i.heading)}</span>}
-                    {i.hem && <span>{label(HEM_OPTIONS, i.hem)}</span>}
+                    {i.hem && !i.is_double && <span>{label(HEM_OPTIONS, i.hem)}</span>}
                     {i.sewing_type === "ring" && <span>צבע רינג: {i.ring_color || "—"}</span>}
                     {rings > 0 && <span>רינגים: {rings}</span>}
                     {i.is_repair && <span>תיקון</span>}
@@ -218,6 +274,7 @@ export default function SewingOrderPrint() {
                           <CurtainMark
                             key={`${x.id}-${pi}-${n}`}
                             panel={p}
+                            double={!!x.is_double}
                             split={x.split === "split"}
                             gather={x.gather_side ? label(GATHER_SIDE_OPTIONS, x.gather_side) : null}
                           />

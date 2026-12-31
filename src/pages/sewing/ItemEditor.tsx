@@ -37,12 +37,14 @@ interface PanelForm {
   height: string;
   qty: string;
   mode: HeightMode;
+  /** Double curtain: the lining's height; empty = same as the fabric. */
+  lining: string;
   right: string;
   center: string;
   left: string;
 }
 
-const emptyPanel = (): PanelForm => ({ width: "", height: "", qty: "1", mode: "one", right: "", center: "", left: "" });
+const emptyPanel = (): PanelForm => ({ width: "", height: "", qty: "1", mode: "one", lining: "", right: "", center: "", left: "" });
 const HEIGHT_SIDES = [
   { key: "right", label: "ימין" },
   { key: "center", label: "אמצע" },
@@ -75,6 +77,7 @@ export default function ItemEditor({ orderId, item, lookups, resetsApproval, onS
           width: String(p.width),
           height: String(p.height),
           qty: String(p.qty),
+          lining: p.lining_height ? String(p.lining_height) : "",
           mode: !p.heights ? "one" : p.heights.center === undefined ? "slant" : "three",
           right: p.heights ? String(p.heights.right) : "",
           center: p.heights?.center !== undefined ? String(p.heights.center) : "",
@@ -82,6 +85,12 @@ export default function ItemEditor({ orderId, item, lookups, resetsApproval, onS
         }))
       : [emptyPanel()],
   );
+  const [isDouble, setIsDouble] = useState(item?.is_double ?? false);
+  const [liningFabricId, setLiningFabricId] = useState(item?.lining_fabric_id ?? "");
+  const [liningColorId, setLiningColorId] = useState(item?.lining_color_id ?? "");
+  const [liningFullness, setLiningFullness] = useState(item?.lining_fullness != null ? String(item.lining_fullness) : "");
+  const [liningHem, setLiningHem] = useState(item?.is_double ? (item.lining_hem ?? "") : "");
+  const [liningFinal, setLiningFinal] = useState(item?.lining_qty_final != null ? String(item.lining_qty_final) : "");
   const [isRepair, setIsRepair] = useState(item?.is_repair ?? false);
   const [fabricFinal, setFabricFinal] = useState(item?.fabric_qty_final != null ? String(item.fabric_qty_final) : "");
   const [sewingFinal, setSewingFinal] = useState(item?.sewing_qty_final != null ? String(item.sewing_qty_final) : "");
@@ -97,7 +106,8 @@ export default function ItemEditor({ orderId, item, lookups, resetsApproval, onS
 
   const calcParams = useMemo(() => calcParamsFromSettings(lookups.settings), [lookups.settings]);
   const parsedPanels: Panel[] = panels.map((p) => {
-    const base = { width: num(p.width) ?? 0, qty: num(p.qty) ?? 1 };
+    const lining = isDouble ? num(p.lining) : null;
+    const base = { width: num(p.width) ?? 0, qty: num(p.qty) ?? 1, ...(lining !== null ? { lining_height: lining } : {}) };
     if (p.mode === "one") return { ...base, height: num(p.height) ?? 0 };
     const heights = {
       right: num(p.right) ?? 0,
@@ -123,6 +133,21 @@ export default function ItemEditor({ orderId, item, lookups, resetsApproval, onS
     [sewingType, fullness, widthUsed, split, isRepair, JSON.stringify(parsedPanels), calcParams],
   );
 
+  const liningFabric = lookups.fabrics.find((f) => f.id === liningFabricId) ?? null;
+  const liningWidth = liningFabric ? (liningFabric.effective_width_m ?? liningFabric.roll_width_m) : null;
+  const liningCalc = isDouble
+    ? calcItem({
+        sewing_type: sewingType,
+        fullness: num(liningFullness) ?? 1,
+        roll_width_m: liningWidth,
+        split,
+        is_repair: isRepair,
+        panels: parsedPanels.map((p) => ({ ...p, height: p.lining_height ?? p.height })),
+        params: calcParams,
+      })
+    : null;
+  const liningReady = !!liningFabric && num(liningFullness) !== null;
+
   /** Switches between one height, a slant (two) and three; the values typed so far carry over. */
   const setMode = (i: number, mode: HeightMode) =>
     setPanels((ps) =>
@@ -146,6 +171,13 @@ export default function ItemEditor({ orderId, item, lookups, resetsApproval, onS
     }
     const f = num(fullness);
     if (f === null || f < 1 || f > 4) return setError("פ' צריך להיות בין 1 ל-4");
+    const lf = num(liningFullness);
+    if (isDouble) {
+      if (!liningColorId) return setError("וילון כפול: יש לבחור בד וצבע לבטנה");
+      if (lf === null || lf < 1 || lf > 4) return setError("פ' של הבטנה צריך להיות בין 1 ל-4");
+      if (panels.some((p) => p.lining.trim() && !((num(p.lining) ?? 0) > 0))) return setError("גובה בטנה לא תקין");
+      if (liningFinal.trim() && num(liningFinal) === null) return setError("כמות בטנה לא תקינה");
+    }
     if (rollWidth.trim() && num(rollWidth) === null) return setError("רוחב גליל לא תקין");
     if (fabricFinal.trim() && num(fabricFinal) === null) return setError("כמות בד לא תקינה");
     if (sewingFinal.trim() && num(sewingFinal) === null) return setError("כמות תפירה לא תקינה");
@@ -172,6 +204,12 @@ export default function ItemEditor({ orderId, item, lookups, resetsApproval, onS
         panels: parsedPanels,
         is_repair: isRepair,
         fabric_qty_final: num(fabricFinal),
+        is_double: isDouble,
+        lining_fabric_id: isDouble ? liningFabricId : null,
+        lining_color_id: isDouble ? liningColorId : null,
+        lining_fullness: isDouble ? lf : null,
+        lining_hem: isDouble ? liningHem || undefined : undefined,
+        lining_qty_final: isDouble ? num(liningFinal) : null,
         sewing_qty_final: num(sewingFinal),
         notes: notes.trim() || undefined,
       });
@@ -180,6 +218,14 @@ export default function ItemEditor({ orderId, item, lookups, resetsApproval, onS
       setSaving(false);
     }
   }
+
+  // On a double curtain the fullness sits next to its fabric, so it is clear which one it belongs to.
+  const fullnessField = (
+    <div className="field" style={{ maxWidth: isDouble ? 160 : 120 }}>
+      <label>בד פ'</label>
+      <input type="number" min={1} max={4} step={0.1} value={fullness} onChange={(e) => setFullness(e.target.value)} />
+    </div>
+  );
 
   return (
     <Modal title={item ? `עריכת שורה ${item.line_no}` : "שורת תפירה חדשה"} onClose={onClose} wide>
@@ -195,6 +241,11 @@ export default function ItemEditor({ orderId, item, lookups, resetsApproval, onS
         <label className="checkbox-label">
           <input type="checkbox" checked={isRepair} onChange={(e) => setIsRepair(e.target.checked)} /> תיקון (בלי בד חדש)
         </label>
+        <label className="checkbox-label">
+          <input type="checkbox" checked={isDouble} onChange={(e) => setIsDouble(e.target.checked)} /> וילון כפול (בד + בטנה, תפורים יחד בראש)
+        </label>
+        <div className={isDouble ? "sewing-layer" : undefined}>
+        {isDouble && <h4>בד (קדמי)</h4>}
         {customerFabric ? (
           <div className="field">
             <label>תיאור הבד</label>
@@ -246,6 +297,63 @@ export default function ItemEditor({ orderId, item, lookups, resetsApproval, onS
           )}
         </div>
 
+        {isDouble && fullnessField}
+        </div>
+        {isDouble && (
+          <div className="sewing-layer">
+            <h4>בטנה (אחורית)</h4>
+            <div className="form-row" style={{ gap: "0.75rem" }}>
+              <div className="field">
+                <label>בד הבטנה</label>
+                <select
+                  value={liningFabricId}
+                  onChange={(e) => {
+                    setLiningFabricId(e.target.value);
+                    setLiningColorId("");
+                  }}
+                >
+                  <option value="">בחירת בד</option>
+                  {lookups.fabrics.map((f) => (
+                    <option key={f.id} value={f.id}>
+                      {f.name}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <div className="field">
+                <label>צבע הבטנה</label>
+                <select value={liningColorId} onChange={(e) => setLiningColorId(e.target.value)} disabled={!liningFabric}>
+                  <option value="">בחירת צבע</option>
+                  {liningFabric?.colors.map((c) => (
+                    <option key={c.id} value={c.id}>
+                      {c.color_name}
+                      {c.in_stock ? "" : " (חסר במלאי)"}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            </div>
+            <div className="form-row" style={{ gap: "0.75rem" }}>
+              <div className="field" style={{ maxWidth: 160 }}>
+                <label>בטנה פ'</label>
+                <input type="number" min={1} max={4} step={0.1} value={liningFullness} onChange={(e) => setLiningFullness(e.target.value)} />
+              </div>
+              <div className="field" style={{ maxWidth: 260 }}>
+                <label>מכפלת הבטנה</label>
+                <select value={liningHem} onChange={(e) => setLiningHem(e.target.value)}>
+                  <option value="">כמו הבד</option>
+                  {HEM_OPTIONS.map((o) => (
+                    <option key={o.value} value={o.value}>
+                      {o.label}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            </div>
+            {liningFabric && liningWidth == null && <small className="muted">לבד הזה עוד אין רוחב גליל. אפשר להגדיר אותו בלשונית הגדרות.</small>}
+          </div>
+        )}
+
         <h3 className="section-title">תפירה</h3>
         <div className="form-row" style={{ gap: "0.75rem", flexWrap: "wrap" }}>
           <div className="field">
@@ -258,10 +366,7 @@ export default function ItemEditor({ orderId, item, lookups, resetsApproval, onS
               ))}
             </select>
           </div>
-          <div className="field" style={{ maxWidth: 120 }}>
-            <label>בד פ'</label>
-            <input type="number" min={1} max={4} step={0.5} value={fullness} onChange={(e) => setFullness(e.target.value)} />
-          </div>
+          {!isDouble && fullnessField}
           {sewingType === "ring" && (
             <div className="field">
               <label>צבע רינג</label>
@@ -312,12 +417,13 @@ export default function ItemEditor({ orderId, item, lookups, resetsApproval, onS
         {factoryOnly && <p className="muted">סוג תפירה זה נתפר רק במפעל.</p>}
 
         <h3 className="section-title">מידות (מטר)</h3>
-        <div className="table-wrap">
+        <div className={isDouble ? "table-wrap sewing-sizes-double" : "table-wrap"}>
           <table>
             <thead>
               <tr>
                 <th>רוחב</th>
                 <th>גובה</th>
+                {isDouble && <th>גובה בטנה</th>}
                 <th>יחידות</th>
                 <th></th>
               </tr>
@@ -355,6 +461,17 @@ export default function ItemEditor({ orderId, item, lookups, resetsApproval, onS
                       ))}
                     </div>
                   </td>
+                  {isDouble && (
+                    <td>
+                      <input
+                        className="input-inline"
+                        inputMode="decimal"
+                        placeholder="כמו הבד"
+                        value={p.lining}
+                        onChange={(e) => setPanel(i, "lining", e.target.value)}
+                      />
+                    </td>
+                  )}
                   <td>
                     <input className="input-inline" inputMode="numeric" value={p.qty} onChange={(e) => setPanel(i, "qty", e.target.value)} />
                   </td>
@@ -381,6 +498,11 @@ export default function ItemEditor({ orderId, item, lookups, resetsApproval, onS
             כמות בד מחושבת: <strong>{calc.fabric_qty != null ? `${fmtNum(calc.fabric_qty)} מ'` : "—"}</strong>
             {calc.fabric_raw != null && calc.fabric_raw !== calc.fabric_qty && <span className="muted"> (לפני עיגול {fmtNum(calc.fabric_raw)})</span>}
           </div>
+          {liningCalc && (
+            <div>
+              כמות בטנה מחושבת: <strong>{liningReady && liningCalc.fabric_qty != null ? `${fmtNum(liningCalc.fabric_qty)} מ'` : "—"}</strong>
+            </div>
+          )}
           <div>
             כמות תפירה מחושבת: <strong>{calc.sewing_qty != null ? `${fmtNum(calc.sewing_qty)} ${UNIT_LABEL[calc.sewing_unit]}` : "—"}</strong>
           </div>
@@ -392,6 +514,12 @@ export default function ItemEditor({ orderId, item, lookups, resetsApproval, onS
             <label>כמות בד סופית (ריק = המחושב)</label>
             <input inputMode="decimal" value={fabricFinal} onChange={(e) => setFabricFinal(e.target.value)} />
           </div>
+          {isDouble && (
+            <div className="field">
+              <label>כמות בטנה סופית (ריק = המחושב)</label>
+              <input inputMode="decimal" value={liningFinal} onChange={(e) => setLiningFinal(e.target.value)} />
+            </div>
+          )}
           <div className="field">
             <label>כמות תפירה סופית (ריק = המחושב)</label>
             <input inputMode="decimal" value={sewingFinal} onChange={(e) => setSewingFinal(e.target.value)} />

@@ -30,6 +30,7 @@ import {
   deleteItem,
   deleteOrder,
   finalFabric,
+  finalLining,
   finalSewing,
   fmtDate,
   fmtNum,
@@ -73,7 +74,7 @@ const ITEM_SORT: Record<ItemSortKey, (i: SewingItem) => string | number | null> 
   type: (i) => SEWING_TYPE_LABEL[i.sewing_type],
   // total width of all panels (qty × width)
   size: (i) => (i.panels.length ? i.panels.reduce((t, p) => t + p.qty * p.width, 0) : null),
-  fabricQty: (i) => finalFabric(i),
+  fabricQty: (i) => (finalFabric(i) === null && finalLining(i) === null ? null : (finalFabric(i) ?? 0) + (finalLining(i) ?? 0)),
   sewingQty: (i) => finalSewing(i),
   workshop: (i) => i.workshop_name ?? null,
 };
@@ -160,7 +161,7 @@ export default function SewingOrderDetail() {
   const editable = canEdit && !closed;
   const workshops = lookups.workshops;
   const activeWorkshops = workshops.filter((w) => w.active);
-  const totalFabric = order.items.reduce((s, i) => s + (finalFabric(i) ?? 0), 0);
+  const totalFabric = order.items.reduce((s, i) => s + (finalFabric(i) ?? 0) + (finalLining(i) ?? 0), 0);
   const totalWall = order.items.filter((i) => i.sewing_unit === "wall_m").reduce((s, i) => s + (finalSewing(i) ?? 0), 0);
   const totalSqm = order.items.filter((i) => i.sewing_unit === "sqm").reduce((s, i) => s + (finalSewing(i) ?? 0), 0);
   const isLate = order.due_date < new Date().toLocaleDateString("en-CA", { timeZone: "Asia/Jerusalem" }) && !closed;
@@ -568,6 +569,12 @@ export default function SewingOrderDetail() {
                         {i.fabric_name ?? "—"} / {i.color_name ?? "—"}
                       </>
                     )}
+                    {i.is_double && (
+                      <div>
+                        בטנה: {i.lining_fabric_name ?? "—"} / {i.lining_color_name ?? "—"}
+                        {i.lining_color_in_stock === false && <span className="chip chip-static chip-sm">בטנה חסרה במלאי</span>}
+                      </div>
+                    )}
                     {i.color_in_stock === false && (
                       <div>
                         <span className="chip chip-static chip-sm">חסר במלאי</span>
@@ -579,7 +586,7 @@ export default function SewingOrderDetail() {
                     {SEWING_TYPE_LABEL[i.sewing_type]}
                     {i.is_repair ? " · תיקון" : ""}
                     <div className="muted">
-                      פ' {fmtNum(i.fullness)}
+                      {i.is_double ? `כפול · בד פ' ${fmtNum(i.fullness)} · בטנה פ' ${fmtNum(i.lining_fullness)}` : `פ' ${fmtNum(i.fullness)}`}
                       {i.heading ? ` · ${label(HEADING_OPTIONS, i.heading)}` : ""}
                       {i.hem ? ` · ${label(HEM_OPTIONS, i.hem)}` : ""}
                       {i.split === "split" ? " · חצוי" : ""}
@@ -593,6 +600,11 @@ export default function SewingOrderDetail() {
                     <strong>{fmtNum(finalFabric(i))}</strong>
                     {i.fabric_qty_final != null && i.fabric_qty_final !== i.fabric_qty_calc && (
                       <div className="muted">מחושב {fmtNum(i.fabric_qty_calc)}</div>
+                    )}
+                    {i.is_double && (
+                      <div>
+                        בטנה <strong>{fmtNum(finalLining(i))}</strong>
+                      </div>
                     )}
                     {i.calc_note && <div className="muted">{i.calc_note}</div>}
                   </td>

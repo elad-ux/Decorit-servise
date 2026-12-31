@@ -171,14 +171,15 @@ export default function SewingOrders() {
           name: "שורות תפירה",
           headers: [
             "מס' הזמנה", "מזמין", "שורה", "סוג תפירה", "בד", "צבע", "מידות (רוחב × גובה)", "פולט", "חצוי",
-            "בד (מ')", "כמות תפירה", "יחידה", "טבעות", "מתפרה", "תיקון", "הערות",
+            "בד (מ')", "בטנה", "צבע בטנה", "פולט בטנה", "בטנה (מ')", "כמות תפירה", "יחידה", "טבעות", "מתפרה", "תיקון", "הערות",
           ],
-          widths: [11, 28, 7, 16, 24, 14, 30, 7, 7, 10, 11, 9, 8, 14, 7, 40],
+          widths: [11, 28, 7, 16, 24, 14, 30, 7, 7, 10, 24, 14, 10, 10, 11, 9, 8, 14, 7, 40],
           rows: items.map((i) => [
             i.order_number, i.customer_name, i.line_no, TYPE_LABEL[i.sewing_type] ?? i.sewing_type,
             i.customer_fabric ? `בד לקוח${i.fabric_text ? `: ${i.fabric_text}` : ""}` : i.fabric_name ?? i.fabric_text,
             i.color_name, panelsText(i.panels ?? []), i.fullness, i.split === "split" ? "כן" : "",
-            i.fabric_qty, i.sewing_qty, i.sewing_unit === "sqm" ? 'מ"ר' : "מטר קיר", i.rings, i.workshop_name,
+            i.fabric_qty, i.is_double ? i.lining_fabric_name ?? null : null, i.is_double ? i.lining_color_name ?? null : null,
+            i.is_double ? i.lining_fullness ?? null : null, i.is_double ? i.lining_qty ?? null : null, i.sewing_qty, i.sewing_unit === "sqm" ? 'מ"ר' : "מטר קיר", i.rings, i.workshop_name,
             i.is_repair ? "כן" : "", i.notes,
           ]),
         },

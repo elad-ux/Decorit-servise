@@ -2176,6 +2176,21 @@ tbody tr.row-urgent:hover {
   font-weight: 700;
   line-height: 1.3;
 }
+.sewing-print-mark-double {
+  width: 29mm;
+}
+.sewing-print-page .sewing-print-layers .sewing-print-qty {
+  width: 1%;
+}
+.sewing-layer {
+  margin: 0.6rem 0;
+  padding: 0.6rem 0.8rem;
+  border: 1px solid var(--linen);
+  border-radius: var(--radius-md);
+}
+.sewing-layer h4 {
+  margin: 0 0 0.4rem;
+}
 .sewing-print-mark-3 {
   width: 32mm;
 }
@@ -2207,6 +2222,10 @@ tbody tr.row-urgent:hover {
   font-weight: 700;
   text-decoration: none;
   color: inherit;
+}
+.sewing-sizes-double .input-inline {
+  width: 6.5rem;
+  min-width: 0;
 }
 .sewing-heights .input-inline {
   width: 5rem;

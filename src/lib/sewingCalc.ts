@@ -39,6 +39,8 @@ export interface Panel {
   qty: number;
   /** Set only when the curtain's height differs along its width (uneven floor or ceiling). Shown, not calculated. */
   heights?: PanelHeights;
+  /** Double curtain only: the lining's height when it differs from the fabric's. */
+  lining_height?: number;
 }
 
 export interface PanelHeights {
