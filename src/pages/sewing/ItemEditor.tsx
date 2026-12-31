@@ -28,7 +28,19 @@ interface PanelForm {
   width: string;
   height: string;
   qty: string;
+  /** Three heights (right / center / left) instead of one. */
+  three: boolean;
+  right: string;
+  center: string;
+  left: string;
 }
+
+const emptyPanel = (): PanelForm => ({ width: "", height: "", qty: "1", three: false, right: "", center: "", left: "" });
+const HEIGHT_SIDES = [
+  { key: "right", label: "ימין" },
+  { key: "center", label: "אמצע" },
+  { key: "left", label: "שמאל" },
+] as const;
 
 const num = (s: string): number | null => {
   const t = s.trim().replace(",", ".");
@@ -52,8 +64,16 @@ export default function ItemEditor({ orderId, item, lookups, resetsApproval, onS
   const [gatherSide, setGatherSide] = useState(item?.gather_side ?? "");
   const [panels, setPanels] = useState<PanelForm[]>(
     item?.panels.length
-      ? item.panels.map((p) => ({ width: String(p.width), height: String(p.height), qty: String(p.qty) }))
-      : [{ width: "", height: "", qty: "1" }],
+      ? item.panels.map((p) => ({
+          width: String(p.width),
+          height: String(p.height),
+          qty: String(p.qty),
+          three: !!p.heights,
+          right: p.heights ? String(p.heights.right) : "",
+          center: p.heights ? String(p.heights.center) : "",
+          left: p.heights ? String(p.heights.left) : "",
+        }))
+      : [emptyPanel()],
   );
   const [isRepair, setIsRepair] = useState(item?.is_repair ?? false);
   const [fabricFinal, setFabricFinal] = useState(item?.fabric_qty_final != null ? String(item.fabric_qty_final) : "");
@@ -69,7 +89,14 @@ export default function ItemEditor({ orderId, item, lookups, resetsApproval, onS
   const factoryOnly = FACTORY_ONLY_TYPES.includes(sewingType);
 
   const calcParams = useMemo(() => calcParamsFromSettings(lookups.settings), [lookups.settings]);
-  const parsedPanels: Panel[] = panels.map((p) => ({ width: num(p.width) ?? 0, height: num(p.height) ?? 0, qty: num(p.qty) ?? 1 }));
+  const parsedPanels: Panel[] = panels.map((p) => {
+    const base = { width: num(p.width) ?? 0, qty: num(p.qty) ?? 1 };
+    if (!p.three) return { ...base, height: num(p.height) ?? 0 };
+    const heights = { right: num(p.right) ?? 0, center: num(p.center) ?? 0, left: num(p.left) ?? 0 };
+    const all = Object.values(heights);
+    // The tallest one drives the fabric; 0 while any of the three is missing, so the line can't be saved.
+    return { ...base, height: all.every((h) => h > 0) ? Math.max(...all) : 0, heights };
+  });
   const calc = useMemo(
     () =>
       calcItem({
@@ -85,7 +112,16 @@ export default function ItemEditor({ orderId, item, lookups, resetsApproval, onS
     [sewingType, fullness, widthUsed, split, isRepair, JSON.stringify(parsedPanels), calcParams],
   );
 
-  const setPanel = (i: number, k: keyof PanelForm, v: string) =>
+  const toggleThree = (i: number) =>
+    setPanels((ps) =>
+      ps.map((p, j) => {
+        if (j !== i) return p;
+        if (p.three) return { ...p, three: false, height: parsedPanels[i].height > 0 ? String(parsedPanels[i].height) : p.height };
+        return { ...p, three: true, right: p.right || p.height, center: p.center || p.height, left: p.left || p.height };
+      }),
+    );
+
+  const setPanel = (i: number, k: Exclude<keyof PanelForm, "three">, v: string) =>
     setPanels((ps) => ps.map((p, j) => (j === i ? { ...p, [k]: v } : p)));
 
   async function submit(e: React.FormEvent) {
@@ -281,7 +317,21 @@ export default function ItemEditor({ orderId, item, lookups, resetsApproval, onS
                     <input className="input-inline" inputMode="decimal" value={p.width} onChange={(e) => setPanel(i, "width", e.target.value)} />
                   </td>
                   <td>
-                    <input className="input-inline" inputMode="decimal" value={p.height} onChange={(e) => setPanel(i, "height", e.target.value)} />
+                    {p.three ? (
+                      <div className="sewing-heights">
+                        {HEIGHT_SIDES.map((s) => (
+                          <label key={s.key}>
+                            <span>{s.label}</span>
+                            <input className="input-inline" inputMode="decimal" value={p[s.key]} onChange={(e) => setPanel(i, s.key, e.target.value)} />
+                          </label>
+                        ))}
+                      </div>
+                    ) : (
+                      <input className="input-inline" inputMode="decimal" value={p.height} onChange={(e) => setPanel(i, "height", e.target.value)} />
+                    )}
+                    <button type="button" className="btn-link" onClick={() => toggleThree(i)}>
+                      {p.three ? "גובה אחד" : "3 גבהים"}
+                    </button>
                   </td>
                   <td>
                     <input className="input-inline" inputMode="numeric" value={p.qty} onChange={(e) => setPanel(i, "qty", e.target.value)} />
@@ -298,9 +348,10 @@ export default function ItemEditor({ orderId, item, lookups, resetsApproval, onS
             </tbody>
           </table>
         </div>
-        <button type="button" className="btn-link" onClick={() => setPanels((ps) => [...ps, { width: "", height: "", qty: "1" }])}>
+        <button type="button" className="btn-link" onClick={() => setPanels((ps) => [...ps, emptyPanel()])}>
           + גודל נוסף בשורה
         </button>
+        {panels.some((p) => p.three) && <p className="muted">בווילון עם 3 גבהים כמות הבד מחושבת לפי הגובה הגדול.</p>}
 
         <h3 className="section-title">חישוב</h3>
         <div className="callout-info">

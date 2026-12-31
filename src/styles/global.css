@@ -2176,6 +2176,32 @@ tbody tr.row-urgent:hover {
   font-weight: 700;
   line-height: 1.3;
 }
+.sewing-print-mark-3 {
+  width: 32mm;
+}
+.sewing-print-dim3 {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  width: 100%;
+  text-align: center;
+  font-size: 11pt;
+  font-weight: 700;
+  line-height: 1.3;
+}
+.sewing-heights {
+  display: flex;
+  gap: 0.5rem;
+}
+.sewing-heights label {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  font-size: 0.85em;
+}
+.sewing-heights .input-inline {
+  width: 5rem;
+  min-width: 0;
+}
 .sewing-print-item-note {
   padding: 3px 8px;
   border-top: 1px solid #999;

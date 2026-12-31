@@ -16,6 +16,7 @@ import {
   getOrder,
   panelsText,
 } from "../../lib/sewing";
+import type { Panel } from "../../lib/sewingCalc";
 
 const label = (opts: readonly { value: string; label: string }[], v: string | null) => opts.find((o) => o.value === v)?.label ?? "—";
 
@@ -47,16 +48,29 @@ function groupItems(items: SewingItem[]): PrintGroup[] {
   return [...groups.values()];
 }
 
-/** One curtain drawn as the letter ח (2 × 3 cm): width above, height below, a dashed middle line when split. */
-function CurtainMark({ width, height, split, gather }: { width: number; height: number; split: boolean; gather: string | null }) {
+/**
+ * One curtain drawn as the letter ח (2 × 3 cm): width above, height below, a
+ * dashed middle line when split. A curtain with three heights shows each one
+ * under its place: right leg, middle, left leg.
+ */
+function CurtainMark({ panel, split, gather }: { panel: Panel; split: boolean; gather: string | null }) {
+  const { width, height, heights } = panel;
   return (
-    <div className="sewing-print-mark">
+    <div className={heights ? "sewing-print-mark sewing-print-mark-3" : "sewing-print-mark"}>
       <span className="sewing-print-dim">{fmtNum(width)}</span>
       <svg viewBox="0 0 20 30" role="img" aria-label={split ? "וילון חצוי" : "וילון שלם"}>
         <path d="M1 30 V1 H19 V30" fill="none" stroke="#111" strokeWidth="0.9" />
         {split && <path d="M10 1.5 V30" fill="none" stroke="#111" strokeWidth="0.6" strokeDasharray="2 1.5" />}
       </svg>
-      <span className="sewing-print-dim">{fmtNum(height)}</span>
+      {heights ? (
+        <div className="sewing-print-dim3">
+          <span>{fmtNum(heights.right)}</span>
+          <span>{fmtNum(heights.center)}</span>
+          <span>{fmtNum(heights.left)}</span>
+        </div>
+      ) : (
+        <span className="sewing-print-dim">{fmtNum(height)}</span>
+      )}
       {gather && <span className="sewing-print-small">איסוף: {gather}</span>}
     </div>
   );
@@ -190,8 +204,7 @@ export default function SewingOrderPrint() {
                         Array.from({ length: Math.max(1, Number(p.qty) || 1) }, (_, n) => (
                           <CurtainMark
                             key={`${x.id}-${pi}-${n}`}
-                            width={p.width}
-                            height={p.height}
+                            panel={p}
                             split={x.split === "split"}
                             gather={x.gather_side ? label(GATHER_SIDE_OPTIONS, x.gather_side) : null}
                           />
