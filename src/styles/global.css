@@ -2198,6 +2198,16 @@ tbody tr.row-urgent:hover {
   margin: 0;
   font-size: 0.85em;
 }
+.sewing-height-modes {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 0.9rem;
+}
+.sewing-height-modes .active {
+  font-weight: 700;
+  text-decoration: none;
+  color: inherit;
+}
 .sewing-heights .input-inline {
   width: 5rem;
   min-width: 0;

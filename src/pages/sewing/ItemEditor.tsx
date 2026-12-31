@@ -24,18 +24,25 @@ interface Props {
   onClose: () => void;
 }
 
+/** one = a single height; slant = אלכסון, right and left; three = right, center and left. */
+type HeightMode = "one" | "slant" | "three";
+const HEIGHT_MODES: { value: HeightMode; label: string }[] = [
+  { value: "one", label: "גובה אחד" },
+  { value: "slant", label: "אלכסון (2 גבהים)" },
+  { value: "three", label: "3 גבהים" },
+];
+
 interface PanelForm {
   width: string;
   height: string;
   qty: string;
-  /** Three heights (right / center / left) instead of one. */
-  three: boolean;
+  mode: HeightMode;
   right: string;
   center: string;
   left: string;
 }
 
-const emptyPanel = (): PanelForm => ({ width: "", height: "", qty: "1", three: false, right: "", center: "", left: "" });
+const emptyPanel = (): PanelForm => ({ width: "", height: "", qty: "1", mode: "one", right: "", center: "", left: "" });
 const HEIGHT_SIDES = [
   { key: "right", label: "ימין" },
   { key: "center", label: "אמצע" },
@@ -68,9 +75,9 @@ export default function ItemEditor({ orderId, item, lookups, resetsApproval, onS
           width: String(p.width),
           height: String(p.height),
           qty: String(p.qty),
-          three: !!p.heights,
+          mode: !p.heights ? "one" : p.heights.center === undefined ? "slant" : "three",
           right: p.heights ? String(p.heights.right) : "",
-          center: p.heights ? String(p.heights.center) : "",
+          center: p.heights?.center !== undefined ? String(p.heights.center) : "",
           left: p.heights ? String(p.heights.left) : "",
         }))
       : [emptyPanel()],
@@ -91,10 +98,14 @@ export default function ItemEditor({ orderId, item, lookups, resetsApproval, onS
   const calcParams = useMemo(() => calcParamsFromSettings(lookups.settings), [lookups.settings]);
   const parsedPanels: Panel[] = panels.map((p) => {
     const base = { width: num(p.width) ?? 0, qty: num(p.qty) ?? 1 };
-    if (!p.three) return { ...base, height: num(p.height) ?? 0 };
-    const heights = { right: num(p.right) ?? 0, center: num(p.center) ?? 0, left: num(p.left) ?? 0 };
+    if (p.mode === "one") return { ...base, height: num(p.height) ?? 0 };
+    const heights = {
+      right: num(p.right) ?? 0,
+      ...(p.mode === "three" ? { center: num(p.center) ?? 0 } : {}),
+      left: num(p.left) ?? 0,
+    };
     const all = Object.values(heights);
-    // The tallest one drives the fabric; 0 while any of the three is missing, so the line can't be saved.
+    // The tallest one drives the fabric; 0 while any of them is missing, so the line can't be saved.
     return { ...base, height: all.every((h) => h > 0) ? Math.max(...all) : 0, heights };
   });
   const calc = useMemo(
@@ -112,16 +123,17 @@ export default function ItemEditor({ orderId, item, lookups, resetsApproval, onS
     [sewingType, fullness, widthUsed, split, isRepair, JSON.stringify(parsedPanels), calcParams],
   );
 
-  const toggleThree = (i: number) =>
+  /** Switches between one height, a slant (two) and three; the values typed so far carry over. */
+  const setMode = (i: number, mode: HeightMode) =>
     setPanels((ps) =>
       ps.map((p, j) => {
-        if (j !== i) return p;
-        if (p.three) return { ...p, three: false, height: parsedPanels[i].height > 0 ? String(parsedPanels[i].height) : p.height };
-        return { ...p, three: true, right: p.right || p.height, center: p.center || p.height, left: p.left || p.height };
+        if (j !== i || p.mode === mode) return p;
+        if (mode === "one") return { ...p, mode, height: parsedPanels[i].height > 0 ? String(parsedPanels[i].height) : p.height };
+        return { ...p, mode, right: p.right || p.height, center: p.center || p.height, left: p.left || p.height };
       }),
     );
 
-  const setPanel = (i: number, k: Exclude<keyof PanelForm, "three">, v: string) =>
+  const setPanel = (i: number, k: Exclude<keyof PanelForm, "mode">, v: string) =>
     setPanels((ps) => ps.map((p, j) => (j === i ? { ...p, [k]: v } : p)));
 
   async function submit(e: React.FormEvent) {
@@ -317,9 +329,9 @@ export default function ItemEditor({ orderId, item, lookups, resetsApproval, onS
                     <input className="input-inline" inputMode="decimal" value={p.width} onChange={(e) => setPanel(i, "width", e.target.value)} />
                   </td>
                   <td>
-                    {p.three ? (
+                    {p.mode !== "one" ? (
                       <div className="sewing-heights">
-                        {HEIGHT_SIDES.map((s) => (
+                        {HEIGHT_SIDES.filter((s) => p.mode === "three" || s.key !== "center").map((s) => (
                           <label key={s.key}>
                             <span>{s.label}</span>
                             <input className="input-inline" inputMode="decimal" value={p[s.key]} onChange={(e) => setPanel(i, s.key, e.target.value)} />
@@ -329,9 +341,19 @@ export default function ItemEditor({ orderId, item, lookups, resetsApproval, onS
                     ) : (
                       <input className="input-inline" inputMode="decimal" value={p.height} onChange={(e) => setPanel(i, "height", e.target.value)} />
                     )}
-                    <button type="button" className="btn-link" onClick={() => toggleThree(i)}>
-                      {p.three ? "גובה אחד" : "3 גבהים"}
-                    </button>
+                    <div className="sewing-height-modes">
+                      {HEIGHT_MODES.map((m) => (
+                        <button
+                          key={m.value}
+                          type="button"
+                          className={p.mode === m.value ? "btn-link active" : "btn-link"}
+                          aria-pressed={p.mode === m.value}
+                          onClick={() => setMode(i, m.value)}
+                        >
+                          {m.label}
+                        </button>
+                      ))}
+                    </div>
                   </td>
                   <td>
                     <input className="input-inline" inputMode="numeric" value={p.qty} onChange={(e) => setPanel(i, "qty", e.target.value)} />
@@ -351,7 +373,7 @@ export default function ItemEditor({ orderId, item, lookups, resetsApproval, onS
         <button type="button" className="btn-link" onClick={() => setPanels((ps) => [...ps, emptyPanel()])}>
           + גודל נוסף בשורה
         </button>
-        {panels.some((p) => p.three) && <p className="muted">בווילון עם 3 גבהים כמות הבד מחושבת לפי הגובה הגדול.</p>}
+        {panels.some((p) => p.mode !== "one") && <p className="muted">בווילון עם כמה גבהים כמות הבד מחושבת לפי הגובה הגדול.</p>}
 
         <h3 className="section-title">חישוב</h3>
         <div className="callout-info">

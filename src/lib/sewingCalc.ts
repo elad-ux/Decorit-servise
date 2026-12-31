@@ -34,7 +34,7 @@ export type SewingType =
 
 export interface Panel {
   width: number;
-  /** The height the calculation uses. With three heights it is the tallest of them. */
+  /** The height the calculation uses. With several heights it is the tallest of them. */
   height: number;
   qty: number;
   /** Set only when the curtain's height differs along its width (uneven floor or ceiling). Shown, not calculated. */
@@ -43,7 +43,8 @@ export interface Panel {
 
 export interface PanelHeights {
   right: number;
-  center: number;
+  /** Absent on a slanted curtain (אלכסון), which has only the two side heights. */
+  center?: number;
   left: number;
 }
 

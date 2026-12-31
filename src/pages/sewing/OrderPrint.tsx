@@ -51,7 +51,8 @@ function groupItems(items: SewingItem[]): PrintGroup[] {
 /**
  * One curtain drawn as the letter ח (2 × 3 cm): width above, height below, a
  * dashed middle line when split. A curtain with three heights shows each one
- * under its place: right leg, middle, left leg.
+ * under its place: right leg, middle, left leg; a slanted one (אלכסון) has
+ * only the two sides.
  */
 function CurtainMark({ panel, split, gather }: { panel: Panel; split: boolean; gather: string | null }) {
   const { width, height, heights } = panel;
@@ -65,12 +66,13 @@ function CurtainMark({ panel, split, gather }: { panel: Panel; split: boolean; g
       {heights ? (
         <div className="sewing-print-dim3">
           <span>{fmtNum(heights.right)}</span>
-          <span>{fmtNum(heights.center)}</span>
+          <span>{heights.center === undefined ? "" : fmtNum(heights.center)}</span>
           <span>{fmtNum(heights.left)}</span>
         </div>
       ) : (
         <span className="sewing-print-dim">{fmtNum(height)}</span>
       )}
+      {heights && heights.center === undefined && <span className="sewing-print-small">אלכסון</span>}
       {gather && <span className="sewing-print-small">איסוף: {gather}</span>}
     </div>
   );

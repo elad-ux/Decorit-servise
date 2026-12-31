@@ -408,11 +408,14 @@ export function fmtNum(n: number | null | undefined): string {
 export const finalFabric = (i: SewingItem) => i.fabric_qty_final ?? i.fabric_qty_calc;
 export const finalSewing = (i: SewingItem) => i.sewing_qty_final ?? i.sewing_qty_calc;
 
-/** "2.75", or "ימין 2.75 / אמצע 2.73 / שמאל 2.74" when the height differs along the curtain. */
-export const panelHeightText = (p: Panel) =>
-  p.heights
-    ? `(ימין ${fmtNum(p.heights.right)} / אמצע ${fmtNum(p.heights.center)} / שמאל ${fmtNum(p.heights.left)})`
-    : fmtNum(p.height);
+/** "2.75"; "(ימין 2.75 / אמצע 2.73 / שמאל 2.74)" for three heights; "(אלכסון: ימין 2.75 / שמאל 2.4)" for a slant. */
+export function panelHeightText(p: Panel): string {
+  if (!p.heights) return fmtNum(p.height);
+  const { right, center, left } = p.heights;
+  return center === undefined
+    ? `(אלכסון: ימין ${fmtNum(right)} / שמאל ${fmtNum(left)})`
+    : `(ימין ${fmtNum(right)} / אמצע ${fmtNum(center)} / שמאל ${fmtNum(left)})`;
+}
 
 export function panelsText(panels: Panel[]): string {
   return panels.map((p) => `${p.qty > 1 ? `${p.qty} × ` : ""}${fmtNum(p.width)} × ${panelHeightText(p)}`).join(" + ");
