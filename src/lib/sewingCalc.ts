@@ -34,8 +34,20 @@ export type SewingType =
 
 export interface Panel {
   width: number;
+  /** The height the calculation uses. With several heights it is the tallest of them. */
   height: number;
   qty: number;
+  /** Set only when the curtain's height differs along its width (uneven floor or ceiling). Shown, not calculated. */
+  heights?: PanelHeights;
+  /** Double curtain only: the lining's height when it differs from the fabric's. */
+  lining_height?: number;
+}
+
+export interface PanelHeights {
+  right: number;
+  /** Absent on a slanted curtain (אלכסון), which has only the two side heights. */
+  center?: number;
+  left: number;
 }
 
 /** Allowances in metres. Server keys: sewing_settings calc_* (see calcParamsFromSettings). */
